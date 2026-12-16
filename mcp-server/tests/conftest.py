@@ -1,7 +1,13 @@
+from pathlib import Path
+
 import pytest
 
 from ocp_mcp.config import load_config
 from ocp_mcp.sbc import SchemaCatalog
+
+# pyproject's --basetemp points into <repo>/runtime, which git does not track:
+# make sure it exists on a fresh clone.
+(Path(__file__).resolve().parents[2] / "runtime").mkdir(exist_ok=True)
 
 
 @pytest.fixture(scope="session")

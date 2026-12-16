@@ -165,7 +165,7 @@ def _fake_optitex(monkeypatch, save=True):
                 Path(line.split("/FILE=")[1].split(" /")[0]).parent.mkdir(parents=True, exist_ok=True)
                 Path(line.split("/FILE=")[1].split(" /")[0]).write_bytes(b"pds")
             if line.startswith("@EXPORT"):
-                Path(line.split("/FILE=")[1].split(" /")[0]).write_text(aama_text(), encoding="utf-8")
+                Path(line.split("/FILE=")[1].split(" /")[0]).write_bytes(aama_text().encode("utf-8"))
         return {"ok": save, "return_code": 0 if save else 1, "hint": None if save else "no license"}
     monkeypatch.setattr(server, "run_script", fake)
 
