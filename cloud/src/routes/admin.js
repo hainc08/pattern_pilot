@@ -88,6 +88,63 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
     })
   )
 
+  // Accounts are handed out by the admin: customers do not need the public sign-up page.
+  r.get(
+    '/khach-hang/moi',
+    wrap(async (req, res) => {
+      res.render('admin/new-user', { title: 'Tạo tài khoản', form: { months: '1' }, error: null, plans: await accounts.listPlans({ includeInactive: true }), trialDays: config.rules.trialDays })
+    })
+  )
+  r.post(
+    '/khach-hang/moi',
+    wrap(async (req, res) => {
+      const b = req.body
+      const plans = await accounts.listPlans({ includeInactive: true })
+      const show = (error) => res.status(400).render('admin/new-user', { title: 'Tạo tài khoản', form: b, error, plans, trialDays: config.rules.trialDays })
+      const email = u.normalizeEmail(b.email)
+      if (!u.isEmail(email)) return show('Email không hợp lệ.')
+      if (await accounts.getUserByEmail(email)) return show('Email này đã có tài khoản.')
+      const plan = plans.find((p) => p.code === b.plan_code)
+      if (!plan) return show('Chọn gói.')
+      const generated = !String(b.password || '').trim()
+      const password = generated ? u.randomPassword() : String(b.password)
+      const pwErr = u.passwordProblem(password)
+      if (pwErr) return show(pwErr)
+      const [ins] = await db.query(
+        `INSERT INTO users (email, password_hash, full_name, company, phone, email_verified_at, plan_code, paid_until, trial_used)
+         VALUES (?,?,?,?,?,?,?,?,1)`,
+        [
+          email,
+          await u.hashPassword(password),
+          String(b.full_name || '').slice(0, 120),
+          String(b.company || '').slice(0, 160),
+          String(b.phone || '').slice(0, 40),
+          new Date(),
+          'trial',
+          u.addDays(new Date(), config.rules.trialDays)
+        ]
+      )
+      if (!plan.is_trial) {
+        try {
+          await accounts.extend(ins.insertId, {
+            planCode: plan.code,
+            months: b.months,
+            days: b.days,
+            amountVnd: String(b.amount_vnd || '0').replace(/[^\d]/g, ''),
+            note: b.note,
+            createdBy: req.user.id
+          })
+        } catch (e) {
+          await db.query('DELETE FROM users WHERE id = ?', [ins.insertId])
+          if (e instanceof AppError) return show(e.message)
+          throw e
+        }
+      }
+      const user = await accounts.getUser(ins.insertId)
+      res.render('admin/credentials', { title: 'Đã tạo tài khoản', user, password, sub: await accounts.subscription(user), reset: false })
+    })
+  )
+
   async function loadUser(req, res, next) {
     const user = await accounts.getUser(Number(req.params.id))
     if (!user) return res.status(404).render('message', { title: 'Không tìm thấy khách hàng', text: '' })
@@ -226,6 +283,22 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
         user.id
       ])
       return 'Đã lưu.'
+    })
+  )
+  r.post(
+    '/khach-hang/:id/dat-mat-khau',
+    wrap(loadUser),
+    wrap(async (req, res) => {
+      const user = req.target
+      const generated = !String(req.body.password || '').trim()
+      const password = generated ? u.randomPassword() : String(req.body.password)
+      const pwErr = u.passwordProblem(password)
+      if (pwErr) {
+        kit.flash(res, 'error', pwErr)
+        return res.redirect(`/admin/khach-hang/${user.id}`)
+      }
+      await accounts.setPassword(user.id, password)
+      res.render('admin/credentials', { title: 'Đã đặt mật khẩu mới', user, password, sub: await accounts.subscription(user), reset: true })
     })
   )
   r.post(

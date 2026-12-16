@@ -5,6 +5,13 @@ const bcrypt = require('bcryptjs')
 const randomToken = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url')
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex')
 
+// Easy to read out over the phone: no 0/O, 1/l/I.
+function randomPassword(len = 10) {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const bytes = crypto.randomBytes(len)
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('')
+}
+
 const hashPassword = (pw) => bcrypt.hash(pw, 10)
 const verifyPassword = (pw, hash) => bcrypt.compare(pw, hash)
 
@@ -60,6 +67,7 @@ module.exports = {
   randomToken,
   sha256,
   hashPassword,
+  randomPassword,
   verifyPassword,
   normalizeEmail,
   isEmail,

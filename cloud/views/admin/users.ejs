@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<h1>Khách hàng</h1>
+<div style="display:flex;justify-content:space-between;align-items:center"><h1>Khách hàng</h1><a class="btn" href="/admin/khach-hang/moi">+ Tạo tài khoản</a></div>
 <form method="get" class="row" style="margin:12px 0 14px">
   <input type="hidden" name="loc" value="<%= filter %>">
   <input type="search" name="q" placeholder="Tìm theo email, tên, công ty, số điện thoại" value="<%= q %>">

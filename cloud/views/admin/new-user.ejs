@@ -1,0 +1,25 @@
+<%- include('../partials/head') %>
+<p class="small"><a href="/admin/khach-hang">← Khách hàng</a></p>
+<h1>Tạo tài khoản</h1>
+<p class="muted">Tài khoản tạo ở đây dùng được ngay, không cần xác minh email. Khách đăng nhập app bằng email và mật khẩu này.</p>
+<% if (error) { %><div class="alert error"><%= error %></div><% } %>
+<form method="post" action="/admin/khach-hang/moi" class="card" style="max-width:760px">
+  <%- include('../partials/csrf') %>
+  <div class="row">
+    <div><label>Email đăng nhập</label><input type="email" name="email" required value="<%= form.email || '' %>"></div>
+    <div><label>Mật khẩu</label><input type="text" name="password" placeholder="Để trống để tự tạo" value="<%= form.password || '' %>" autocomplete="off"></div>
+  </div>
+  <div class="row">
+    <div><label>Họ tên</label><input type="text" name="full_name" value="<%= form.full_name || '' %>"></div>
+    <div><label>Công ty / xưởng</label><input type="text" name="company" value="<%= form.company || '' %>"></div>
+    <div><label>Điện thoại</label><input type="text" name="phone" value="<%= form.phone || '' %>"></div>
+  </div>
+  <div class="row">
+    <div><label>Gói</label><select name="plan_code"><% plans.forEach(function (p) { %><option value="<%= p.code %>" <%= (form.plan_code || 'basic') === p.code ? 'selected' : '' %>><%= p.name %><%= p.is_trial ? ' (' + trialDays + ' ngày)' : '' %></option><% }) %></select></div>
+    <div><label>Số tháng (gói trả phí)</label><select name="months"><% [1,3,6,12].forEach(function (m) { %><option value="<%= m %>" <%= String(form.months) === String(m) ? 'selected' : '' %>><%= m %> tháng</option><% }) %></select></div>
+    <div><label>Số tiền đã nhận (đ)</label><input type="text" name="amount_vnd" inputmode="numeric" value="<%= form.amount_vnd || '' %>" placeholder="0"></div>
+  </div>
+  <label>Ghi chú thanh toán</label><input type="text" name="note" value="<%= form.note || '' %>" placeholder="VD: CK Vietcombank 16/12">
+  <button class="btn" style="margin-top:16px">Tạo tài khoản</button>
+</form>
+<%- include('../partials/foot') %>

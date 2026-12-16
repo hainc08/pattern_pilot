@@ -41,6 +41,7 @@
       <% } else { %>
         <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/khoa" onsubmit="return confirm('Khóa tài khoản này? Khách sẽ bị đăng xuất khỏi app và web.')"><%- include('../partials/csrf') %><button class="btn danger sm">Khóa tài khoản</button></form>
       <% } %>
+      <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/dat-mat-khau" onsubmit="return confirm('Đặt mật khẩu mới cho khách? App của khách sẽ bị đăng xuất.')"><%- include('../partials/csrf') %><button class="btn ghost sm">Đặt mật khẩu mới</button></form>
       <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/quyen" onsubmit="return confirm('Đổi quyền quản trị?')"><%- include('../partials/csrf') %><input type="hidden" name="role" value="<%= user.role === 'admin' ? 'user' : 'admin' %>"><button class="btn ghost sm"><%= user.role === 'admin' ? 'Bỏ quyền quản trị' : 'Cấp quyền quản trị' %></button></form>
     </div>
   </div>

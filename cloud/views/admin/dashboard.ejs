@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<h1>Tổng quan</h1>
+<div style="display:flex;justify-content:space-between;align-items:center"><h1>Tổng quan</h1><a class="btn" href="/admin/khach-hang/moi">+ Tạo tài khoản</a></div>
 <p class="muted">Số liệu tháng này tính từ ngày 1 (giờ Việt Nam).</p>
 <% if (!aiConfigured) { %><div class="alert error">Chưa cấu hình khóa AI (AI_API_KEY). App của khách sẽ không chat được.</div><% } %>
 <div class="grid g4" style="margin-bottom:18px">

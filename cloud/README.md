@@ -2,8 +2,8 @@
 
 Website thành viên, màn hình quản trị và API cho app PatternPilot. Chạy Node.js 20+ với MySQL/MariaDB, dự kiến đặt tại `https://patternpilot.manabihub.me` trên hosting Hostinger.
 
-- **Trang cho khách:** đăng ký (email + mật khẩu, xác minh email), đăng nhập, quên mật khẩu, trang Tài khoản (gói, hạn dùng, lượt AI còn lại, máy đang gắn, tự gỡ máy, gia hạn, đổi mật khẩu).
-- **Quản trị** (`/admin`): tổng quan, khách hàng (tìm, lọc, gia hạn, tặng lượt, gỡ máy, khóa, đăng xuất app, ghi chú), thanh toán, mức dùng AI và chi phí, gói dịch vụ.
+- **Trang cho khách (không bắt buộc):** khách thường nhận tài khoản do quản trị tạo, nhưng các trang này vẫn dùng được: đăng ký (email + mật khẩu, xác minh email), đăng nhập, quên mật khẩu, trang Tài khoản (gói, hạn dùng, lượt AI còn lại, máy đang gắn, tự gỡ máy, gia hạn, đổi mật khẩu).
+- **Quản trị** (`/admin`): tạo tài khoản cho khách (dùng được ngay, mật khẩu tự tạo hoặc tự đặt), đặt mật khẩu mới, tổng quan, khách hàng (tìm, lọc, gia hạn, tặng lượt, gỡ máy, khóa, đăng xuất app, ghi chú), thanh toán, mức dùng AI và chi phí, gói dịch vụ.
 - **API cho app** (`/api/v1`): đăng nhập gắn máy, làm mới phiên, đăng xuất, thông tin gói, chuyển tiếp AI.
 
 ## Quy tắc
