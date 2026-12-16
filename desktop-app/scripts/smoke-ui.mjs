@@ -61,7 +61,7 @@ try {
   await c.ready
   let text = ''
   for (let i = 0; i < 60; i++) {
-    const r = await c.send('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true })
+    const r = await c.send('Runtime.evaluate', { expression: "[...document.querySelectorAll('header, .status')].map((e) => e.innerText).join('\\n')", returnByValue: true })
     text = r.result?.result?.value || ''
     // Vietnamese UI by default: "Đã kết nối" = connected, "Đã phát hiện" = detected
     if (/Đã kết nối|Connected/.test(text) && /(Lệnh PDS|PDS commands)/.test(text) && !/—\s*(Lệnh PDS|PDS commands)/.test(text)) break

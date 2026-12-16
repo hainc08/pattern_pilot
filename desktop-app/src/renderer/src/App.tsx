@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApprovalRequest, AppStatus, ChatItem, FeedItem, Lang, LogEntry, SettingsView, TasksState, TaskSummary } from '../../shared/types'
 import { dictionaries, type Dict } from './i18n'
 import SettingsPanel from './Settings'
+import Guide, { guideSeen } from './Guide'
 
 const api = window.companion
 
@@ -14,6 +15,7 @@ export default function App() {
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [tab, setTab] = useState<'chat' | 'tasks' | 'settings'>('chat')
   const [tasks, setTasks] = useState<TasksState>({ currentId: null, tasks: [] })
+  const [guideOpen, setGuideOpen] = useState(() => !guideSeen())
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -141,12 +143,25 @@ export default function App() {
       onDrop={onDrop}
     >
       {dragging && <div className="drop-overlay">{t.dropHint}</div>}
+      {guideOpen && (
+        <Guide
+          t={t}
+          onClose={() => setGuideOpen(false)}
+          onOpenSettings={() => {
+            setGuideOpen(false)
+            setTab('settings')
+          }}
+        />
+      )}
       <header className="top">
         <div className="brand">
           <span className="logo">◆</span>
           <span>{t.appTitle}</span>
         </div>
         <div className="top-actions">
+          <button className="chip" onClick={() => setGuideOpen(true)} title={t.guideHelp} aria-label={t.guideHelp}>
+            ?
+          </button>
           <button className="chip" onClick={toggleLang} title={t.language}>
             {lang === 'vi' ? 'VI' : 'EN'}
           </button>
