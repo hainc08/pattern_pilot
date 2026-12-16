@@ -137,3 +137,16 @@ button.chip.on { background: var(--accent-soft); border-color: var(--accent); co
 .dot-btn { width: 8px; height: 8px; padding: 0; border-radius: 50%; border: none; background: var(--line); cursor: pointer; }
 .dot-btn.on { background: var(--accent); }
 .guide-actions { display: flex; justify-content: space-between; }
+
+/* Sign-in and account */
+.login { flex: 1; display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.login-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; width: 100%; max-width: 360px; display: grid; gap: 10px; }
+.login-card h2 { margin: 0; font-size: 17px; }
+.login-card p { margin: 0; line-height: 1.5; }
+.login-card input { width: 100%; box-sizing: border-box; }
+.login-force { display: grid; gap: 8px; background: var(--accent-soft); border-radius: 8px; padding: 8px; }
+.account { padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); display: grid; gap: 2px; font-size: 13px; }
+.account.warn { background: #fff7e6; }
+.account.dev { font-size: 12px; }
+.account-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.account-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

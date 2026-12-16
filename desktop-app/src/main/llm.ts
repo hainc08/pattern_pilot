@@ -14,6 +14,15 @@ export interface AgentHooks {
   onText: (text: string) => void
   onLog: (message: string, detail?: string) => void
   signal: AbortSignal
+  /** PatternPilot Cloud: auth headers for each request; forceRefresh after token_expired */
+  authHeaders?: (forceRefresh: boolean) => Promise<Record<string, string>>
+}
+
+/** An HTTP error from the model endpoint; userMessage is the server's own text. */
+export class LlmHttpError extends Error {
+  constructor(public status: number, public code: string, public userMessage: string) {
+    super(`LLM HTTP ${status}: ${userMessage}`)
+  }
 }
 
 const MAX_STEPS = 12
@@ -63,8 +72,9 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
     data = { raw: text }
   }
   if (!res.ok) {
-    const msg = data?.error?.message || data?.message || text.slice(0, 500)
-    throw new Error(`LLM HTTP ${res.status}: ${msg}`)
+    const err = Array.isArray(data) ? data[0]?.error : data?.error
+    const msg = err?.message || data?.message || text.slice(0, 500)
+    throw new LlmHttpError(res.status, String(err?.code || err?.status || ''), msg)
   }
   return data
 }
@@ -144,8 +154,19 @@ export async function runOpenAI(
   if (history.length === 0) history.push({ role: 'system', content: SYSTEM_PROMPT })
   history.push({ role: 'user', content: userText })
 
+  const call = async (): Promise<any> => {
+    const body = { model: s.model, messages: history, tools: toolDefs }
+    if (!hooks.authHeaders) return postJson(url, headers, body, hooks.signal)
+    try {
+      return await postJson(url, { ...headers, ...(await hooks.authHeaders(false)) }, body, hooks.signal)
+    } catch (e) {
+      if (!(e instanceof LlmHttpError && e.status === 401 && e.code === 'token_expired')) throw e
+      return postJson(url, { ...headers, ...(await hooks.authHeaders(true)) }, body, hooks.signal)
+    }
+  }
+
   for (let step = 0; step < MAX_STEPS; step++) {
-    const resp = await postJson(url, headers, { model: s.model, messages: history, tools: toolDefs }, hooks.signal)
+    const resp = await call()
     const msg = resp.choices?.[0]?.message
     if (!msg) throw new Error('LLM returned no message')
     history.push(msg)

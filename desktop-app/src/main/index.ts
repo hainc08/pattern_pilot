@@ -5,6 +5,7 @@ import { ChatSession } from './agent'
 import { McpConnection } from './mcp'
 import { getApiKey, loadSettings, saveSettings, settingsView } from './settings'
 import { TaskStore } from './tasks'
+import { CloudClient } from './cloud'
 
 // In development keep Electron's profile inside the project folder.
 if (!app.isPackaged) {
@@ -18,6 +19,8 @@ let logSeq = 0
 const pendingApprovals = new Map<string, (ok: boolean) => void>()
 // Design tasks are saved on this machine only; created when the first message is sent.
 let tasks: TaskStore | null = null
+const cloud = new CloudClient()
+cloud.onChange = (s) => send('account', s)
 let currentTask: TaskData | null = null
 
 function send(channel: string, payload: unknown): void {
@@ -149,6 +152,7 @@ function createWindow(): void {
   }
   win.webContents.once('did-finish-load', () => {
     send('status', status)
+    void cloud.refreshAccount()
     if (status.mcp === 'stopped') void connectMcp()
   })
 }
@@ -171,6 +175,17 @@ ipcMain.handle('chat:reset', () => {
   send('tasks', tasksState())
 })
 ipcMain.handle('tasks:list', () => tasksState())
+ipcMain.handle('account:get', () => cloud.state())
+ipcMain.handle('account:refresh', () => cloud.refreshAccount())
+ipcMain.handle('account:login', (_e, email: string, password: string, force?: boolean) =>
+  cloud.login(String(email || ''), String(password || ''), force === true)
+)
+ipcMain.handle('account:logout', async () => {
+  stopPending()
+  session.cancel()
+  await cloud.logout()
+})
+ipcMain.handle('account:skip', () => cloud.skipLogin())
 ipcMain.handle('tasks:open', (_e, id: string) => {
   if (session.busy) return { ok: false, error: 'BUSY' }
   const t = taskStore().get(String(id))
@@ -219,8 +234,24 @@ ipcMain.handle('chat:send', async (_e, text: string, patternFile?: string) => {
     send('tasks', tasksState())
   }
   const taskId = currentTask.id
+  const viaCloud = cloud.useCloud
   try {
-    await session.send(s, getApiKey(s.llmProvider), String(text || '').slice(0, 20_000), file)
+    if (viaCloud && !cloud.state().signedIn) throw new Error('NOT_SIGNED_IN')
+    await session.send(
+      s,
+      viaCloud ? undefined : getApiKey(s.llmProvider),
+      String(text || '').slice(0, 20_000),
+      file,
+      viaCloud
+        ? {
+            baseUrl: cloud.baseUrl,
+            authHeaders: async (force) => ({
+              authorization: `Bearer ${await cloud.accessToken(force)}`,
+              'x-machine-id': cloud.machineId()
+            })
+          }
+        : undefined
+    )
     void refreshEnv()
     return { ok: true, taskId }
   } catch (e) {
@@ -233,6 +264,8 @@ ipcMain.handle('chat:send', async (_e, text: string, patternFile?: string) => {
       saveCurrentTask(true)
       send('tasks', tasksState())
     }
+    // AI uses left and the plan state change with every turn.
+    if (viaCloud) void cloud.refreshAccount()
   }
 })
 ipcMain.handle('approval:respond', (_e, id: string, approved: boolean) => {

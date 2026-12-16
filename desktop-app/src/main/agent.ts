@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { ApprovalRequest, Settings } from '../shared/types'
 import { runAnthropic, runOpenAI, type ToolOutcome } from './llm'
 import type { McpConnection } from './mcp'
+import { LlmHttpError } from './llm'
 import { providerMeta, resolveBaseUrl } from '../shared/providers'
 
 export interface AgentUi {
@@ -152,12 +153,26 @@ export class ChatSession {
     }
   }
 
-  async send(settings: Settings, apiKey: string | undefined, text: string, patternFile?: string): Promise<void> {
+  /**
+   * cloud: send the turn through PatternPilot Cloud (OpenAI-compatible proxy; the server
+   * picks the model and holds the AI key). authHeaders gives the bearer token + machine id.
+   */
+  async send(
+    settings: Settings,
+    apiKey: string | undefined,
+    text: string,
+    patternFile?: string,
+    cloud?: { baseUrl: string; authHeaders: (forceRefresh: boolean) => Promise<Record<string, string>> }
+  ): Promise<void> {
     if (this.abort) throw new Error('A request is already running')
     if (!this.mcp.connected) throw new Error('MCP server is not connected')
+    if (cloud) {
+      // The provider name keys the saved history; the model is chosen by the server.
+      settings = { ...settings, llmProvider: 'patternpilot', model: 'patternpilot', baseUrl: cloud.baseUrl }
+    }
     const meta = providerMeta(settings.llmProvider)
     if (meta.mode === 'external') throw new Error('EXTERNAL_PROVIDER')
-    if (!apiKey && meta.id !== 'openai') throw new Error('NO_API_KEY')
+    if (!cloud && !apiKey && meta.id !== 'openai') throw new Error('NO_API_KEY')
     if (!settings.model.trim() && meta.defaultModel) settings = { ...settings, model: meta.defaultModel }
     // resolveBaseUrl throws NO_ACCOUNT_ID when Cloudflare has no account id.
     const effective: Settings = { ...settings, baseUrl: resolveBaseUrl(settings) }
@@ -174,7 +189,13 @@ export class ChatSession {
       executeTool: (n: string, a: Record<string, unknown>) => this.executeTool(n, a),
       onText: (t: string) => this.ui.assistant(t),
       onLog: (m: string, d?: string) => this.ui.log('info', 'llm', m, d),
-      signal: this.abort.signal
+      signal: this.abort.signal,
+      authHeaders: undefined as undefined | ((f: boolean) => Promise<Record<string, string>>)
+    }
+    if (cloud) {
+      // One X-Turn-Id per user message: the server counts one AI use for all its tool steps.
+      const turnId = randomUUID()
+      hooks.authHeaders = async (force: boolean) => ({ ...(await cloud.authHeaders(force)), 'x-turn-id': turnId })
     }
     this.ui.log('info', 'llm', `${settings.llmProvider} / ${settings.model}`)
     try {
@@ -186,6 +207,8 @@ export class ChatSession {
     } catch (e) {
       // Drop the unfinished turn so the next request starts from a valid history.
       this.history.length = mark
+      // PatternPilot Cloud messages are already written for the user (Vietnamese).
+      if (cloud && e instanceof LlmHttpError) throw new Error(e.userMessage)
       throw e
     } finally {
       this.abort = null

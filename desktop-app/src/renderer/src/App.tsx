@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ApprovalRequest, AppStatus, ChatItem, FeedItem, Lang, LogEntry, SettingsView, TasksState, TaskSummary } from '../../shared/types'
+import type { AccountState, ApprovalRequest, AppStatus, ChatItem, FeedItem, Lang, LogEntry, SettingsView, TasksState, TaskSummary } from '../../shared/types'
 import { dictionaries, type Dict } from './i18n'
 import SettingsPanel from './Settings'
 import Guide, { guideSeen } from './Guide'
@@ -16,6 +16,7 @@ export default function App() {
   const [tab, setTab] = useState<'chat' | 'tasks' | 'settings'>('chat')
   const [tasks, setTasks] = useState<TasksState>({ currentId: null, tasks: [] })
   const [guideOpen, setGuideOpen] = useState(() => !guideSeen())
+  const [account, setAccount] = useState<AccountState | null>(null)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -32,7 +33,9 @@ export default function App() {
     void api.getSettings().then(setSettings)
     void api.getStatus().then(setStatus)
     void api.listTasks().then(setTasks)
+    void api.getAccount().then(setAccount)
     const offs = [
+      api.onAccount(setAccount),
       api.onTasks(setTasks),
       api.onStatus(setStatus),
       api.onLog((e) => setLogs((l) => [...l.slice(-499), e])),
@@ -67,7 +70,7 @@ export default function App() {
     setBusy(false)
     if (!res.ok) {
       const msg =
-        res.error === 'NO_API_KEY' ? t.noApiKey : res.error === 'NO_MODEL' ? t.noModel : res.error === 'NO_ACCOUNT_ID' ? t.noAccountId : res.error === 'EXTERNAL_PROVIDER' ? t.externalProvider : res.error === 'CANCELLED' ? t.cancelled : res.error || 'Error'
+        res.error === 'NO_API_KEY' ? t.noApiKey : res.error === 'NO_MODEL' ? t.noModel : res.error === 'NO_ACCOUNT_ID' ? t.noAccountId : res.error === 'EXTERNAL_PROVIDER' ? t.externalProvider : res.error === 'CANCELLED' ? t.cancelled : res.error === 'NOT_SIGNED_IN' ? t.loginTitle : res.error || 'Error'
       addLocal('error', msg)
     }
   }, [busy, t, patternFile])
@@ -130,6 +133,34 @@ export default function App() {
     setSettings(await api.saveSettings({ language: next }))
   }
 
+  const logout = async () => {
+    if (!window.confirm(t.logoutConfirm)) return
+    await api.logout()
+    newChat()
+  }
+
+  // Nothing but the login screen until signed in (developer mode may skip it).
+  const locked = account !== null && !account.signedIn && !account.devBypass
+  if (account === null) return <div className="app" />
+  if (locked) {
+    return (
+      <div className="app">
+        <header className="top">
+          <div className="brand">
+            <span className="logo">◆</span>
+            <span>{t.appTitle}</span>
+          </div>
+          <div className="top-actions">
+            <button className="chip" onClick={toggleLang} title={t.language}>
+              {lang === 'vi' ? 'VI' : 'EN'}
+            </button>
+          </div>
+        </header>
+        <LoginScreen t={t} devMode={account.devMode} />
+      </div>
+    )
+  }
+
   return (
     <div
       className={`app ${dragging ? 'dragging' : ''}`}
@@ -178,9 +209,10 @@ export default function App() {
       </header>
 
       <StatusBar status={status} t={t} />
+      <AccountBar account={account} t={t} lang={lang} onLogout={() => void logout()} />
 
       {tab === 'settings' && settings ? (
-        <SettingsPanel t={t} settings={settings} onSaved={setSettings} />
+        <SettingsPanel t={t} settings={settings} onSaved={setSettings} showLlm={account.devBypass} />
       ) : tab === 'tasks' ? (
         <TaskList
           state={tasks}
@@ -251,6 +283,119 @@ export default function App() {
 
       <LogPanel open={logOpen} onToggle={() => setLogOpen(!logOpen)} logs={logs} onClear={() => setLogs([])} t={t} />
     </div>
+  )
+}
+
+function LoginScreen({ t, devMode }: { t: Dict; devMode: boolean }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [otherAccount, setOtherAccount] = useState<string | null>(null)
+
+  const submit = async (force = false) => {
+    if (!email.trim() || !password || busy) return
+    setBusy(true)
+    setError(null)
+    const res = await api.login(email, password, force)
+    setBusy(false)
+    if (res.ok) return
+    if (res.code === 'machine_in_use' && !force) {
+      setOtherAccount(res.signedInAs || '?')
+      return
+    }
+    setOtherAccount(null)
+    setError(res.message)
+  }
+
+  return (
+    <main className="login">
+      <form
+        className="login-card"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit(false)
+        }}
+      >
+        <h2>{t.loginTitle}</h2>
+        <p className="muted">{t.loginIntro}</p>
+        <label className="field">
+          <span>{t.loginEmail}</span>
+          <input type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>{t.loginPassword}</span>
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {error && <div className="error-line" role="alert">{error}</div>}
+        {otherAccount ? (
+          <div className="login-force">
+            <p>{t.loginForcePrompt(otherAccount)}</p>
+            <div className="approval-actions">
+              <button type="button" className="ghost" onClick={() => setOtherAccount(null)}>
+                {t.taskCancel}
+              </button>
+              <button type="button" className="primary" disabled={busy} onClick={() => void submit(true)}>
+                {t.loginForceButton}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="submit" className="primary" disabled={busy || !email.trim() || !password}>
+            {busy ? t.loginBusy : t.loginButton}
+          </button>
+        )}
+        <p className="muted small-text">{t.loginNoAccount}</p>
+        {devMode && (
+          <button type="button" className="ghost small" onClick={() => void api.skipLogin()}>
+            {t.loginSkipDev}
+          </button>
+        )}
+      </form>
+    </main>
+  )
+}
+
+function AccountBar({ account, t, lang, onLogout }: { account: AccountState; t: Dict; lang: Lang; onLogout: () => void }) {
+  if (account.devBypass) {
+    return (
+      <section className="account dev">
+        <span className="muted">{t.accountDevBypass}</span>
+      </section>
+    )
+  }
+  const sub = account.subscription
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB')
+  const problem =
+    sub && !sub.active
+      ? sub.reason === 'locked'
+        ? t.accountLocked
+        : sub.reason === 'unverified'
+          ? t.accountUnverified
+          : t.accountExpired
+      : null
+  const warn = Boolean(problem) || Boolean(sub?.expiringSoon) || (sub ? sub.remaining <= 0 : false)
+  return (
+    <section className={`account ${warn ? 'warn' : ''}`}>
+      <div className="account-row">
+        <strong title={account.email}>{account.fullName || account.email}</strong>
+        <button className="ghost small" onClick={onLogout}>
+          {t.logout}
+        </button>
+      </div>
+      {sub && (
+        <div className="account-row muted">
+          <span>
+            {t.accountPlan}: {sub.plan?.name || '—'}
+            {sub.plan?.isTrial ? ` (${t.accountTrial})` : ''}
+            {sub.paidUntil && sub.active ? ` · ${t.accountUntil(date(sub.paidUntil), sub.daysLeft)}` : ''}
+          </span>
+          <span>{t.accountQuota(sub.remaining, sub.quota)}</span>
+        </div>
+      )}
+      {problem && <div className="error-line">{problem}</div>}
+      {account.offline && <div className="muted small-text">{t.accountOffline}</div>}
+    </section>
   )
 }
 

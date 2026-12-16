@@ -53,7 +53,23 @@ Optitex 25 has no public COM API and its plugin SDK is private, so the server us
 
 This creates `mcp-server\.venv` and installs `mcp`, `pywinauto`, `psutil` and `pytest` from `requirements.txt`, then runs `npm install` in `desktop-app\`.
 
-## Configure the AI model
+## PatternPilot account (sign-in)
+
+The app opens on a sign-in screen. Accounts are created by the PatternPilot admin on the cloud server (`cloud/`, `https://patternpilot.manabihub.me`); customers do not register themselves.
+
+- The first sign-in ties the account to this PC (Windows `MachineGuid`; the server keeps only a hash). Each PC has one signed-in account at a time; signing in over another account asks first, then signs it out.
+- AI requests go to the server's OpenAI-compatible proxy (`/api/v1/chat/completions`) with the access token, `X-Machine-Id` and one `X-Turn-Id` per user message. The server holds the AI key and picks the model, so the AI settings are hidden.
+- Tokens are stored encrypted with Windows DPAPI in `<userData>\account.json`. Expired access tokens are refreshed once and the request retried; refresh is never run twice at the same time, since a reused refresh token ends the session.
+- The account bar shows the plan, its end date and the AI uses left this month; server messages (expired, quota used up, locked) are shown as they come.
+
+Environment variables:
+
+| Variable | Use |
+|---|---|
+| `PATTERNPILOT_CLOUD_URL` | Server API base, default `https://patternpilot.manabihub.me/api/v1` (e.g. `http://127.0.0.1:3000/api/v1` for a local server) |
+| `PATTERNPILOT_DEV=1` | Developer mode: the sign-in screen offers "skip", which brings back the own-API-key settings below |
+
+## Configure the AI model (developer mode)
 
 API keys are never stored in the source. Use either of these:
 

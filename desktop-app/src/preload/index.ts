@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { ApprovalRequest, AppStatus, ChatItem, FeedItem, LogEntry, Settings, SettingsView, TaskData, TasksState } from '../shared/types'
+import type { AccountState, ApprovalRequest, AppStatus, ChatItem, FeedItem, LoginResult, LogEntry, Settings, SettingsView, TaskData, TasksState } from '../shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T) => cb(payload)
@@ -28,6 +28,13 @@ const api = {
   saveTaskFeed: (id: string, feed: FeedItem[], patternFile?: string | null): Promise<void> =>
     ipcRenderer.invoke('tasks:saveFeed', id, feed, patternFile),
   onTasks: (cb: (s: TasksState) => void) => on<TasksState>('tasks', cb),
+  getAccount: (): Promise<AccountState> => ipcRenderer.invoke('account:get'),
+  refreshAccount: (): Promise<AccountState> => ipcRenderer.invoke('account:refresh'),
+  login: (email: string, password: string, force?: boolean): Promise<LoginResult> =>
+    ipcRenderer.invoke('account:login', email, password, force),
+  logout: (): Promise<void> => ipcRenderer.invoke('account:logout'),
+  skipLogin: (): Promise<void> => ipcRenderer.invoke('account:skip'),
+  onAccount: (cb: (s: AccountState) => void) => on<AccountState>('account', cb),
   onStatus: (cb: (s: AppStatus) => void) => on<AppStatus>('status', cb),
   onLog: (cb: (e: LogEntry) => void) => on<LogEntry>('log', cb),
   onChat: (cb: (m: ChatItem) => void) => on<ChatItem>('chat', cb),

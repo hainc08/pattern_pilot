@@ -49,7 +49,11 @@ export const PROVIDERS: ProviderMeta[] = [
   }
 ]
 
+/** PatternPilot Cloud: the server holds the AI key and picks the model. Not listed in Settings. */
+export const CLOUD_PROVIDER: ProviderMeta = { id: 'patternpilot', mode: 'chat', api: 'openai', defaultModel: 'patternpilot', modelHint: '', models: [] }
+
 export function providerMeta(id: LlmProvider): ProviderMeta {
+  if (id === 'patternpilot') return CLOUD_PROVIDER
   return PROVIDERS.find((p) => p.id === id) || PROVIDERS[0]
 }
 

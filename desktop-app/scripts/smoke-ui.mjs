@@ -15,7 +15,12 @@ const outDir = resolve(appDir, '..', 'runtime', 'smoke')
 const port = 9333
 const electronPath = createRequire(import.meta.url)('electron')
 
-const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`], { cwd: appDir, stdio: 'ignore' })
+// Developer mode lets the smoke test skip the PatternPilot sign-in screen.
+const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`], {
+  cwd: appDir,
+  stdio: 'ignore',
+  env: { ...process.env, PATTERNPILOT_DEV: '1' }
+})
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function pageTarget() {
@@ -60,6 +65,11 @@ try {
   const c = cdp(page.webSocketDebuggerUrl)
   await c.ready
   let text = ''
+  for (let i = 0; i < 20; i++) {
+    const r = await c.send('Runtime.evaluate', { expression: 'window.companion ? window.companion.skipLogin().then(() => true) : false', awaitPromise: true, returnByValue: true })
+    if (r.result?.result?.value === true) break
+    await sleep(500)
+  }
   for (let i = 0; i < 60; i++) {
     const r = await c.send('Runtime.evaluate', { expression: "[...document.querySelectorAll('header, .status')].map((e) => e.innerText).join('\\n')", returnByValue: true })
     text = r.result?.result?.value || ''

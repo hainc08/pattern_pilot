@@ -1,7 +1,7 @@
 // Types shared by the main process, preload and renderer.
 
 export type Lang = 'vi' | 'en'
-export type LlmProvider = 'anthropic' | 'claude-desktop' | 'openai' | 'chatgpt-app' | 'gemini' | 'cloudflare'
+export type LlmProvider = 'anthropic' | 'claude-desktop' | 'openai' | 'chatgpt-app' | 'gemini' | 'cloudflare' | 'patternpilot'
 export type BatchRunner = 'auto' | 'shell'
 
 export interface Settings {
@@ -149,3 +149,38 @@ export interface TasksState {
   currentId: string | null
   tasks: TaskSummary[]
 }
+
+/** PatternPilot Cloud subscription, as GET /api/v1/me returns it. */
+export interface CloudSubscription {
+  active: boolean
+  reason: 'expired' | 'unverified' | 'locked' | null
+  plan: { code: string; name: string; isTrial: boolean } | null
+  paidUntil: string | null
+  daysLeft: number
+  expiringSoon: boolean
+  quota: number
+  used: number
+  remaining: number
+}
+
+/** What the app knows about the signed-in PatternPilot account (never the tokens). */
+export interface AccountState {
+  signedIn: boolean
+  email?: string
+  fullName?: string
+  company?: string
+  subscription?: CloudSubscription
+  device?: { name: string; boundAt: string } | null
+  links?: { account?: string; renew?: string }
+  /** last /me failed for a network reason: the panel shows the last known state */
+  offline?: boolean
+  /** PATTERNPILOT_DEV=1: own API keys allowed, login can be skipped */
+  devMode: boolean
+  /** dev mode and the user chose to skip the login */
+  devBypass: boolean
+  cloudUrl: string
+}
+
+export type LoginResult =
+  | { ok: true; account: AccountState }
+  | { ok: false; code: string; message: string; signedInAs?: string }

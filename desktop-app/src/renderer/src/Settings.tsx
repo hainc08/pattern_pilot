@@ -8,8 +8,10 @@ const api = window.companion
 export default function SettingsPanel({
   t,
   settings,
-  onSaved
+  onSaved,
+  showLlm = true
 }: {
+  showLlm?: boolean
   t: Dict
   settings: SettingsView
   onSaved: (s: SettingsView) => void
@@ -53,6 +55,8 @@ export default function SettingsPanel({
       <Field label={t.pythonPath} value={form.pythonPath} onChange={(v) => set('pythonPath', v)} />
       <Field label={t.serverDir} value={form.serverDir} onChange={(v) => set('serverDir', v)} />
 
+      {showLlm && (
+        <>
       <h3>{t.sectionLlm}</h3>
       <label className="field">
         <span>{t.provider}</span>
@@ -93,9 +97,11 @@ export default function SettingsPanel({
           <p className="muted small-text">{t.providerNotes[form.llmProvider]}</p>
         </>
       )}
+        </>
+      )}
 
       <div className="settings-actions">
-        {settings.hasStoredKey && (
+        {showLlm && settings.hasStoredKey && (
           <button className="ghost" onClick={() => void save('remove')}>
             {t.removeKey}
           </button>
