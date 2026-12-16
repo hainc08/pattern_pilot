@@ -20,6 +20,7 @@ EXPECTED_TOOLS = {
     "make_pattern_variant",
     "add_motif_to_dxf",
     "compare_patterns",
+    "resize_pattern",
 }
 
 

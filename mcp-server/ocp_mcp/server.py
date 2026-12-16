@@ -26,6 +26,9 @@ log = logging.getLogger("ocp_mcp")
 CONFIG = load_config()
 CATALOG = SchemaCatalog(CONFIG.pds_sbc, CONFIG.marker_sbc)
 _SCRIPTS: dict[str, BuiltScript] = {}
+# Piece sizes (cm) from the last read_pattern_info / resize_pattern run of each file,
+# so cm-based resizes can compute per-piece factors without guessing.
+_PIECE_SIZES: dict[str, list[dict]] = {}
 _MAX_SCRIPTS = 200
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -41,13 +44,19 @@ mcp = MCPServer(
         "live UI actions need confirm=true. The user must approve both in the app. "
         "For a PDS file the user drops in: read_pattern_info lists its pieces and sizes; "
         "make_pattern_variant saves a new PDS with another size and/or a motif drawn on a piece. "
-        "Both are dry runs unless dry_run=false, and never overwrite the source file."
+        "resize_pattern saves a new PDS made longer/shorter or wider/narrower (cm or %), "
+        "then measures the new file. "
+        "All are dry runs unless dry_run=false, and never overwrite the source file."
     ),
 )
 
 
 def _err(exc: Exception) -> dict:
     return {"ok": False, "error": str(exc)}
+
+
+def _size_key(file: str | Path) -> str:
+    return str(Path(file).resolve()).lower()
 
 
 def _remember(built: BuiltScript) -> None:
@@ -245,6 +254,7 @@ def read_pattern_info(file: str, dry_run: bool = True, timeout_s: float | None =
             return {**run, "ok": False, "summary": summary,
                     "error": run.get("error") or "Optitex did not produce the DXF export"}
         info = aama.summarize(aama.load(dxf))
+        _PIECE_SIZES[_size_key(src)] = info["pieces"]
         return {"ok": True, "dry_run": False, "file": str(src), "unit": "cm", **info,
                 "dxf_path": str(dxf), "log_path": run.get("log_path")}
     except (pattern.PatternError, aama.AamaError) as exc:
@@ -362,6 +372,79 @@ def compare_patterns(base_file: str, new_file: str, dry_run: bool = True, timeou
                 "dxf_paths": [str(d) for d in docs]}
     except (pattern.PatternError, aama.AamaError) as exc:
         return _err(exc)
+
+
+@mcp.tool(annotations=MUTATING)
+def resize_pattern(
+    file: str,
+    length_cm: float | None = None,
+    width_cm: float | None = None,
+    length_percent: float | None = None,
+    width_percent: float | None = None,
+    pieces: list[str] | None = None,
+    output_name: str | None = None,
+    dry_run: bool = True,
+    timeout_s: float | None = None,
+) -> dict:
+    """Save a NEW PDS file made from `file` with pieces longer/shorter and/or wider/narrower.
+
+    length_cm / width_cm: change in cm per piece (+ longer/wider, - shorter/narrower); needs
+    read_pattern_info on this file first, so the piece sizes are known.
+    length_percent / width_percent: change in %. Give cm or % for an axis, not both.
+    pieces: exact piece names from read_pattern_info; leave out to change every piece.
+    Each piece is scaled evenly along that axis (@TRANSFORM). After a real run the new file
+    is exported again and measured: `verify` lists expected vs actual sizes per piece.
+    The source file is never changed. dry_run=true (default) only shows the plan.
+    """
+    try:
+        req = pattern.ResizeRequest(
+            source=pattern.check_source(file), length_cm=length_cm, width_cm=width_cm,
+            length_percent=length_percent, width_percent=width_percent,
+            pieces=list(pieces) if pieces is not None else None, output_name=output_name)
+        plan = pattern.plan_resize(CONFIG, CATALOG, req, _PIECE_SIZES.get(_size_key(req.source)))
+    except (pattern.PatternError, ValueError) as exc:
+        return _err(exc)
+    base = {"summary": plan.summary, "steps": plan.steps, "output": str(plan.output),
+            "script_text": plan.build.text}
+    if not plan.build.valid:
+        return {"ok": False, "dry_run": dry_run, **base, "error": "script is not valid",
+                "validation": plan.build.to_dict()}
+    _remember(plan.build)
+    if dry_run:
+        return {"ok": True, "dry_run": True, **base, "note": "Dry run: nothing written, Optitex not started."}
+
+    plan.job.mkdir(parents=True, exist_ok=True)
+    run = run_script(CONFIG, plan.build, dry_run=False, timeout_s=timeout_s)
+    steps_done = [{"step": "resize", **{k: run.get(k) for k in ("ok", "return_code", "log_path", "hint")}}]
+    if not (run.get("ok") and plan.output.is_file()):
+        return {**base, "ok": False, "dry_run": False, "steps_done": steps_done, "hint": run.get("hint"),
+                "error": run.get("error") or "Optitex did not save the new file"}
+
+    dxf = plan.job / "result-aama.dxf"
+    check = pattern.read_info_script(CATALOG, plan.output, dxf)
+    run2 = run_script(CONFIG, check, dry_run=False, timeout_s=timeout_s)
+    steps_done.append({"step": "measure", **{k: run2.get(k) for k in ("ok", "return_code", "log_path", "hint")}})
+    if not dxf.is_file():
+        return {**base, "ok": False, "dry_run": False, "steps_done": steps_done, "hint": run2.get("hint"),
+                "error": "the new file was saved but could not be measured: "
+                         + (run2.get("error") or "Optitex did not produce the DXF export")}
+    try:
+        new_doc = aama.load(dxf)
+    except aama.AamaError as exc:
+        return {**base, "ok": False, "dry_run": False, "steps_done": steps_done,
+                "error": f"the new file was saved but could not be measured: {exc}"}
+    expected = plan.factors
+    sizes = _PIECE_SIZES.get(_size_key(req.source))
+    if expected and expected[0]["piece"] is None and sizes:
+        # one command for every piece: expected size = old size x factor
+        f = expected[0]
+        expected = [{"piece": s["name"], "after": [round(s["width"] * f["fx"], 2), round(s["height"] * f["fy"], 2)]}
+                    for s in sizes if s.get("width") is not None and s.get("height") is not None]
+    verify = pattern.verify_resize(expected, new_doc)
+    _PIECE_SIZES[_size_key(plan.output)] = aama.summarize(new_doc)["pieces"]
+    ok = verify["ok"] is not False
+    return {**base, "ok": ok, "dry_run": False, "steps_done": steps_done, "verify": verify,
+            "error": None if ok else "the new file does not have the expected sizes (see verify)"}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
