@@ -14,7 +14,7 @@ export interface AgentUi {
 }
 
 /** Pattern tools start Optitex (and write a new file) when dry_run=false. */
-const PATTERN_TOOLS = new Set(['read_pattern_info', 'make_pattern_variant', 'compare_patterns'])
+const PATTERN_TOOLS = new Set(['read_pattern_info', 'make_pattern_variant', 'compare_patterns', 'resize_pattern'])
 
 /** Is this call one that changes Optitex files or the screen? */
 export function needsApproval(name: string, args: Record<string, unknown>): boolean {

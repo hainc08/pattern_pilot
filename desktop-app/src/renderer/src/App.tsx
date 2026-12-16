@@ -270,6 +270,12 @@ function PatternBar({
         <button className="chip" disabled={disabled} onClick={() => onQuick(t.quickScalePrompt)}>
           {t.quickScale}
         </button>
+        <button className="chip" disabled={disabled} onClick={() => onQuick(t.quickLongerPrompt)}>
+          {t.quickLonger}
+        </button>
+        <button className="chip" disabled={disabled} onClick={() => onQuick(t.quickWiderPrompt)}>
+          {t.quickWider}
+        </button>
         {base && (
           <button className="chip" disabled={disabled} onClick={() => onQuick(t.quickComparePrompt(base, file))}>
             {t.quickCompare(nameOf(base))}

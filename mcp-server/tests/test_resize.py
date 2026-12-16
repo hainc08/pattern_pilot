@@ -97,7 +97,7 @@ def test_plan_script_valid_and_new_name(config, catalog, src):
     assert plan.output.parent == pattern.results_dir(config) and plan.output != src
     assert "dai+3cm" in plan.output.name
     resize_steps = [s for s in plan.steps if s["do"] == "resize"]
-    assert resize_steps[1] == {"do": "resize", "piece": "FRONT", "length_cm": 3.0,
+    assert resize_steps[1] == {"do": "resize", "piece": "FRONT", "length_delta_cm": 3.0,
                                "before": [30, 100], "after": [30, 103]}
 
 

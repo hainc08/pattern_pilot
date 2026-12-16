@@ -376,7 +376,7 @@ def plan_resize(cfg: OptitexConfig, catalog: SchemaCatalog, req: ResizeRequest,
     for f in factors:
         st: dict = {"do": "resize", "piece": f["piece"]}
         for axis, ch in changes:
-            st[f"{axis}_{'cm' if ch[0] == 'cm' else 'percent'}"] = ch[1]
+            st[f"{axis}_{'delta_cm' if ch[0] == 'cm' else 'percent'}"] = ch[1]
         if f["before"] is not None:
             st["before"] = f["before"]
         if f["after"] is not None:

@@ -2,6 +2,39 @@ import type { LlmProvider, Lang, PlanStep } from '../../shared/types'
 
 const shapesVi: Record<string, string> = { flower: 'bông hoa', star: 'ngôi sao', heart: 'trái tim', circle: 'hình tròn' }
 
+type Change = { value: number; unit: string }
+
+function changes(s: PlanStep): { length?: Change; width?: Change } {
+  const pick = (cm?: number, pct?: number): Change | undefined =>
+    cm != null ? { value: cm, unit: ' cm' } : pct != null ? { value: pct, unit: '%' } : undefined
+  return { length: pick(s.length_delta_cm, s.length_percent), width: pick(s.width_delta_cm, s.width_percent) }
+}
+
+const sizeText = (s: PlanStep): string =>
+  s.before && s.after ? ` (${s.before[0]}×${s.before[1]} → ${s.after[0]}×${s.after[1]} cm)` : ''
+
+/** "Tăng dài 3 cm, giảm rộng 1 cm chi tiết “FRONT” (30×100 → 29×103 cm)" */
+function resizeVi(s: PlanStep): string {
+  const c = changes(s)
+  const parts: string[] = []
+  if (c.length) parts.push(`${c.length.value >= 0 ? 'Tăng' : 'Giảm'} dài ${Math.abs(c.length.value)}${c.length.unit}`)
+  if (c.width) parts.push(`${c.width.value >= 0 ? 'tăng' : 'giảm'} rộng ${Math.abs(c.width.value)}${c.width.unit}`)
+  const text = parts.join(', ')
+  const target = s.piece ? `chi tiết “${s.piece}”` : 'tất cả chi tiết'
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} ${target}${sizeText(s)}`
+}
+
+/** "Lengthen by 3 cm, narrow by 1 cm piece “FRONT” (30×100 → 29×103 cm)" */
+function resizeEn(s: PlanStep): string {
+  const c = changes(s)
+  const parts: string[] = []
+  if (c.length) parts.push(`${c.length.value >= 0 ? 'lengthen' : 'shorten'} by ${Math.abs(c.length.value)}${c.length.unit}`)
+  if (c.width) parts.push(`${c.width.value >= 0 ? 'widen' : 'narrow'} by ${Math.abs(c.width.value)}${c.width.unit}`)
+  const text = parts.join(', ')
+  const target = s.piece ? `piece “${s.piece}”` : 'every piece'
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}: ${target}${sizeText(s)}`
+}
+
 const vi = {
   appTitle: 'Trợ lý AI Optitex',
   tabChat: 'Trò chuyện',
@@ -39,6 +72,8 @@ const vi = {
   patternBadType: 'Chỉ nhận file .pds hoặc .dsn',
   quickRead: 'Đọc thông số',
   quickScale: 'Bản sao +5%',
+  quickLonger: 'Tăng dài 3 cm',
+  quickWider: 'Tăng rộng 2 cm',
   quickFlower: 'Vẽ hoa 10×10 lên túi sau',
   quickCompare: (base: string) => `So sánh với ${base}`,
   quickComparePrompt: (base: string, file: string) =>
@@ -46,6 +81,8 @@ const vi = {
   patternBase: 'Mẫu gốc',
   quickReadPrompt: 'Đọc thông số mẫu của file này: liệt kê các chi tiết và kích thước.',
   quickScalePrompt: 'Tạo một file PDS mới từ mẫu này, phóng to tất cả chi tiết thêm 5%.',
+  quickLongerPrompt: 'Tạo một file PDS mới từ mẫu này, tăng dài 3 cm cho tất cả chi tiết.',
+  quickWiderPrompt: 'Tạo một file PDS mới từ mẫu này, tăng rộng 2 cm cho tất cả chi tiết.',
   quickFlowerPrompt: 'Tạo một file PDS mới từ mẫu này, vẽ một bông hoa 10×10 cm vào giữa túi sau.',
   planStep: (s: PlanStep): string => {
     switch (s.do) {
@@ -55,6 +92,7 @@ const vi = {
       case 'size': return `Chuyển sang size ${s.size}`
       case 'scale': return `${(s.percent ?? 0) >= 0 ? 'Phóng to' : 'Thu nhỏ'} tất cả chi tiết ${Math.abs(s.percent ?? 0)}%`
       case 'motif': return `Vẽ ${shapesVi[s.shape || ''] || s.shape} ${s.width_cm}×${s.height_cm} cm vào giữa chi tiết “${s.piece}”`
+      case 'resize': return resizeVi(s)
       case 'save': return `Lưu thành file mới ${s.file} trong thư mục ${s.folder}`
     }
   },
@@ -172,6 +210,8 @@ const en: Dict = {
   patternBadType: 'Only .pds or .dsn files',
   quickRead: 'Read specs',
   quickScale: 'Copy +5%',
+  quickLonger: 'Lengthen 3 cm',
+  quickWider: 'Widen 2 cm',
   quickFlower: '10×10 flower on back pocket',
   quickCompare: (base: string) => `Compare with ${base}`,
   quickComparePrompt: (base: string, file: string) =>
@@ -179,6 +219,8 @@ const en: Dict = {
   patternBase: 'Base pattern',
   quickReadPrompt: 'Read the pattern specs of this file: list its pieces and sizes.',
   quickScalePrompt: 'Make a new PDS file from this pattern with every piece 5% bigger.',
+  quickLongerPrompt: 'Make a new PDS file from this pattern with every piece 3 cm longer.',
+  quickWiderPrompt: 'Make a new PDS file from this pattern with every piece 2 cm wider.',
   quickFlowerPrompt: 'Make a new PDS file from this pattern with a 10×10 cm flower in the middle of the back pocket.',
   planStep: (s: PlanStep): string => {
     switch (s.do) {
@@ -188,6 +230,7 @@ const en: Dict = {
       case 'size': return `Switch to size ${s.size}`
       case 'scale': return `${(s.percent ?? 0) >= 0 ? 'Enlarge' : 'Shrink'} every piece by ${Math.abs(s.percent ?? 0)}%`
       case 'motif': return `Draw a ${s.width_cm}×${s.height_cm} cm ${s.shape} in the middle of piece “${s.piece}”`
+      case 'resize': return resizeEn(s)
       case 'save': return `Save as the new file ${s.file} in ${s.folder}`
     }
   },

@@ -76,7 +76,7 @@ export interface LogEntry {
 
 /** One step of a pattern plan, as the MCP server describes it. */
 export interface PlanStep {
-  do: 'open' | 'read' | 'read_dxf' | 'size' | 'scale' | 'motif' | 'save'
+  do: 'open' | 'read' | 'read_dxf' | 'size' | 'scale' | 'motif' | 'resize' | 'save'
   file?: string
   folder?: string
   size?: string
@@ -85,6 +85,13 @@ export interface PlanStep {
   piece?: string
   width_cm?: number
   height_cm?: number
+  /** resize: change per axis, in cm or %, and the piece size (width, height in cm) before/after */
+  length_delta_cm?: number
+  width_delta_cm?: number
+  length_percent?: number
+  width_percent?: number
+  before?: [number, number]
+  after?: [number, number]
 }
 
 export interface ApprovalRequest {
