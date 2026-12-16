@@ -132,7 +132,7 @@ const vi = {
       case 'scale': return `${(s.percent ?? 0) >= 0 ? 'Phóng to' : 'Thu nhỏ'} tất cả chi tiết ${Math.abs(s.percent ?? 0)}%`
       case 'motif': return `Vẽ ${shapesVi[s.shape || ''] || s.shape} ${s.width_cm}×${s.height_cm} cm vào giữa chi tiết “${s.piece}”`
       case 'resize': return resizeVi(s)
-      case 'save': return `Lưu thành file mới ${s.file} trong thư mục ${s.folder}`
+      case 'save': return s.folder ? `Lưu thành file mới ${s.file} trong thư mục ${s.folder}` : `Lưu thành file mới ${s.file}`
     }
   },
   approvalApp: 'Ứng dụng',
@@ -334,7 +334,7 @@ const en: Dict = {
       case 'scale': return `${(s.percent ?? 0) >= 0 ? 'Enlarge' : 'Shrink'} every piece by ${Math.abs(s.percent ?? 0)}%`
       case 'motif': return `Draw a ${s.width_cm}×${s.height_cm} cm ${s.shape} in the middle of piece “${s.piece}”`
       case 'resize': return resizeEn(s)
-      case 'save': return `Save as the new file ${s.file} in ${s.folder}`
+      case 'save': return s.folder ? `Save as the new file ${s.file} in ${s.folder}` : `Save as the new file ${s.file}`
     }
   },
   approvalApp: 'Application',

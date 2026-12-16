@@ -1,3 +1,4 @@
+import Markdown from "./Markdown";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AccountState,
@@ -378,7 +379,7 @@ export default function App() {
                     {t.newChat}
                   </button>
                 </PageHead>
-                <StatusBar status={status} t={t} />
+                <StatusBar status={status} t={t} compact={feed.length > 0} />
                 <AccountNotice
                   account={account}
                   t={t}
@@ -386,6 +387,7 @@ export default function App() {
                 />
                 <PatternBar
                   file={patternFile}
+                  hideEmpty={feed.length > 0}
                   base={baseFile}
                   t={t}
                   disabled={busy || status.mcp !== "connected"}
@@ -1020,7 +1022,15 @@ function TaskList({
   );
 }
 
-function StatusBar({ status, t }: { status: AppStatus; t: Dict }) {
+function StatusBar({
+  status,
+  t,
+  compact,
+}: {
+  status: AppStatus;
+  t: Dict;
+  compact?: boolean;
+}) {
   const env = status.env;
   const mcpLabel = {
     connected: t.mcpConnected,
@@ -1033,7 +1043,7 @@ function StatusBar({ status, t }: { status: AppStatus; t: Dict }) {
   );
   const windows = env?.windows || [];
   return (
-    <section className="status card">
+    <section className={`status card ${compact ? "compact" : ""}`}>
       <div className="status-row">
         <Pill
           ok={status.mcp === "connected"}
@@ -1067,6 +1077,7 @@ function StatusBar({ status, t }: { status: AppStatus; t: Dict }) {
           </button>
         </div>
       </div>
+      {!compact && (
       <div className="status-row caption">
         <Stat
           label={t.pdsCommands}
@@ -1098,6 +1109,7 @@ function StatusBar({ status, t }: { status: AppStatus; t: Dict }) {
               ))}
         </span>
       </div>
+      )}
       {status.mcp === "error" && status.mcpError && (
         <div className="error-line">{status.mcpError}</div>
       )}
@@ -1112,7 +1124,9 @@ function PatternBar({
   disabled,
   onRemove,
   onQuick,
+  hideEmpty,
 }: {
+  hideEmpty?: boolean;
   file: string | null;
   base: string | null;
   t: Dict;
@@ -1120,6 +1134,7 @@ function PatternBar({
   onRemove: () => void;
   onQuick: (prompt: string) => void;
 }) {
+  if (!file && hideEmpty) return null;
   if (!file)
     return (
       <section className="pattern empty-pattern">
@@ -1272,6 +1287,12 @@ function ChatBubble({ item, t }: { item: ChatItem; t: Dict }) {
       <div className="infobar error bubble-error" role="alert">
         <Icon name="error" />
         <span>{item.text}</span>
+      </div>
+    );
+  if (item.role === "assistant")
+    return (
+      <div className="bubble assistant">
+        <Markdown text={item.text} />
       </div>
     );
   return <div className={`bubble ${item.role}`}>{item.text}</div>;
