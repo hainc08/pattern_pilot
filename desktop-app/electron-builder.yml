@@ -1,0 +1,30 @@
+# Windows installer for the AI companion only.
+# BYOL: no Optitex binaries, schemas or license files are bundled. The app
+# reads the customer's own Optitex 25 install at run time.
+appId: com.ocp.optitex-ai-companion
+productName: Optitex AI Companion
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../mcp-server
+    to: mcp-server
+    filter:
+      - ocp_mcp/**
+      - pyproject.toml
+      - requirements.txt
+      - "!**/__pycache__/**"
+      - "!.venv/**"
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
