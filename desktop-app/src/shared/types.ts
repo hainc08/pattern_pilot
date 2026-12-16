@@ -184,3 +184,11 @@ export interface AccountState {
 export type LoginResult =
   | { ok: true; account: AccountState }
   | { ok: false; code: string; message: string; signedInAs?: string }
+
+/** Window look the renderer follows: Mica, light/dark, Windows accent colour. */
+export interface UiInfo {
+  mica: boolean
+  dark: boolean
+  accent: string | null
+  theme: 'system' | 'light' | 'dark'
+}

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { AccountState, ApprovalRequest, AppStatus, ChatItem, FeedItem, LoginResult, LogEntry, Settings, SettingsView, TaskData, TasksState } from '../shared/types'
+import type { UiInfo, AccountState, ApprovalRequest, AppStatus, ChatItem, FeedItem, LoginResult, LogEntry, Settings, SettingsView, TaskData, TasksState } from '../shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T) => cb(payload)
@@ -35,6 +35,9 @@ const api = {
   logout: (): Promise<void> => ipcRenderer.invoke('account:logout'),
   skipLogin: (): Promise<void> => ipcRenderer.invoke('account:skip'),
   onAccount: (cb: (s: AccountState) => void) => on<AccountState>('account', cb),
+  getUi: (): Promise<UiInfo> => ipcRenderer.invoke('ui:get'),
+  setTheme: (theme: UiInfo['theme']): Promise<UiInfo> => ipcRenderer.invoke('ui:setTheme', theme),
+  onUi: (cb: (s: UiInfo) => void) => on<UiInfo>('ui', cb),
   onStatus: (cb: (s: AppStatus) => void) => on<AppStatus>('status', cb),
   onLog: (cb: (e: LogEntry) => void) => on<LogEntry>('log', cb),
   onChat: (cb: (m: ChatItem) => void) => on<ChatItem>('chat', cb),

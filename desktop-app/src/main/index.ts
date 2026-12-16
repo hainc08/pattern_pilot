@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell, systemPreferences } from 'electron'
+import { release } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { ApprovalRequest, AppStatus, ChatItem, EnvStatus, FeedItem, LogEntry, Settings, TaskData, TasksState } from '../shared/types'
+import type { UiInfo, ApprovalRequest, AppStatus, ChatItem, EnvStatus, FeedItem, LogEntry, Settings, TaskData, TasksState } from '../shared/types'
 import { ChatSession } from './agent'
 import { McpConnection } from './mcp'
 import { getApiKey, loadSettings, saveSettings, settingsView } from './settings'
@@ -117,19 +118,64 @@ mcp.onClose = () => {
   }
 }
 
+// Windows 11 look: Mica behind a custom title bar that keeps the system's own
+// minimise / maximise / close buttons (titleBarOverlay).
+const TITLE_BAR_HEIGHT = 40
+// Mica needs Windows 11 (build 22000+); PATTERNPILOT_MICA=0 turns it off.
+const useMica =
+  process.platform === 'win32' && Number(release().split('.')[2] || 0) >= 22000 && process.env.PATTERNPILOT_MICA !== '0'
+
+function uiInfo(): UiInfo {
+  let accent: string | null = null
+  try {
+    if (process.platform === 'win32') accent = '#' + systemPreferences.getAccentColor().slice(0, 6)
+  } catch {
+    accent = null
+  }
+  return { mica: useMica, dark: nativeTheme.shouldUseDarkColors, accent, theme: nativeTheme.themeSource }
+}
+
+function overlayColors(): Electron.TitleBarOverlayOptions {
+  const dark = nativeTheme.shouldUseDarkColors
+  return {
+    color: useMica ? '#00000000' : dark ? '#202020' : '#f3f3f3',
+    symbolColor: dark ? '#ffffff' : '#1a1a1a',
+    height: TITLE_BAR_HEIGHT
+  }
+}
+
+function applyTheme(): void {
+  if (!win) return
+  if (!useMica) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3')
+  try {
+    win.setTitleBarOverlay(overlayColors())
+  } catch {
+    /* not supported on this platform */
+  }
+  send('ui', uiInfo())
+}
+
+nativeTheme.on('updated', applyTheme)
+if (process.platform === 'win32') {
+  systemPreferences.on('accent-color-changed', () => send('ui', uiInfo()))
+}
+
 function createWindow(): void {
   // Compact side panel docked on the right edge of the primary screen.
   const area = screen.getPrimaryDisplay().workArea
-  const width = 440
+  const width = 460
   win = new BrowserWindow({
     x: area.x + area.width - width,
     y: area.y,
     width,
     height: area.height,
-    minWidth: 360,
-    minHeight: 520,
+    minWidth: 380,
+    minHeight: 560,
     title: 'PatternPilot',
-    backgroundColor: '#f6f7f9',
+    backgroundColor: useMica ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3',
+    ...(useMica ? { backgroundMaterial: 'mica' as const } : {}),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlayColors(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -176,6 +222,12 @@ ipcMain.handle('chat:reset', () => {
 })
 ipcMain.handle('tasks:list', () => tasksState())
 ipcMain.handle('account:get', () => cloud.state())
+ipcMain.handle('ui:get', () => uiInfo())
+ipcMain.handle('ui:setTheme', (_e, theme: string) => {
+  nativeTheme.themeSource = theme === 'light' || theme === 'dark' ? theme : 'system'
+  applyTheme()
+  return uiInfo()
+})
 ipcMain.handle('account:refresh', () => cloud.refreshAccount())
 ipcMain.handle('account:login', (_e, email: string, password: string, force?: boolean) =>
   cloud.login(String(email || ''), String(password || ''), force === true)
