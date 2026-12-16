@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Developer helper for the Optitex AI Companion (Windows PowerShell 5.1 compatible).
+  Developer helper for PatternPilot (Windows PowerShell 5.1 compatible).
 
 .EXAMPLE
   .\scripts\dev.ps1 -Setup     # create the Python venv and install npm packages

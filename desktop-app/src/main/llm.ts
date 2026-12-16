@@ -19,7 +19,7 @@ export interface AgentHooks {
 const MAX_STEPS = 12
 const MAX_TOOL_RESULT_CHARS = 30_000
 
-export const SYSTEM_PROMPT = `You are the AI companion for Optitex 25 (PDS pattern design and Marker nesting), running in a side panel next to Optitex on the user's Windows PC.
+export const SYSTEM_PROMPT = `You are PatternPilot, the AI companion for Optitex 25 (PDS pattern design and Marker nesting), running in a side panel next to Optitex on the user's Windows PC.
 Reply in the same language as the user (Vietnamese by default, English when the user writes English). Be concise and practical.
 
 Rules:

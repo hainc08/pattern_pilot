@@ -1,6 +1,6 @@
-# Optitex AI Companion
+# PatternPilot
 
-A Windows side-panel app that lets you work with **Optitex 25** (PDS and Marker) in plain Vietnamese or English. It has two parts:
+PatternPilot (formerly Optitex AI Companion) is a Windows side-panel app that lets you work with **Optitex 25** (PDS and Marker) in plain Vietnamese or English. It has two parts:
 
 | Folder | What it is |
 |---|---|

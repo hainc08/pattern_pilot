@@ -1,6 +1,6 @@
 {
   "name": "optitex-ai-companion",
-  "productName": "Optitex AI Companion",
+  "productName": "PatternPilot",
   "version": "0.1.0",
   "description": "AI side panel for Optitex 25 (bring your own Optitex license)",
   "private": true,

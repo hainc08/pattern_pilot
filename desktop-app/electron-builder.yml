@@ -2,7 +2,7 @@
 # BYOL: no Optitex binaries, schemas or license files are bundled. The app
 # reads the customer's own Optitex 25 install at run time.
 appId: com.ocp.optitex-ai-companion
-productName: Optitex AI Companion
+productName: PatternPilot
 directories:
   output: release
   buildResources: build

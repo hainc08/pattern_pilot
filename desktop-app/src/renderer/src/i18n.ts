@@ -36,7 +36,7 @@ function resizeEn(s: PlanStep): string {
 }
 
 const vi = {
-  appTitle: 'Trợ lý AI Optitex',
+  appTitle: 'PatternPilot',
   tabChat: 'Trò chuyện',
   tabSettings: 'Cài đặt',
   optitex: 'Optitex 25',
@@ -174,7 +174,7 @@ const vi = {
 export type Dict = typeof vi
 
 const en: Dict = {
-  appTitle: 'Optitex AI Companion',
+  appTitle: 'PatternPilot',
   tabChat: 'Chat',
   tabSettings: 'Settings',
   optitex: 'Optitex 25',

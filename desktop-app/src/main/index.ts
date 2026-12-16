@@ -93,7 +93,7 @@ function createWindow(): void {
     height: area.height,
     minWidth: 360,
     minHeight: 520,
-    title: 'Optitex AI Companion',
+    title: 'PatternPilot',
     backgroundColor: '#f6f7f9',
     autoHideMenuBar: true,
     webPreferences: {
