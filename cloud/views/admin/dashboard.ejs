@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<h1>Tổng quan</h1>
+<p class="muted">Số liệu tháng này tính từ ngày 1 (giờ Việt Nam).</p>
+<% if (!aiConfigured) { %><div class="alert error">Chưa cấu hình khóa AI (AI_API_KEY). App của khách sẽ không chat được.</div><% } %>
+<div class="grid g4" style="margin-bottom:18px">
+  <div class="stat"><div class="k">Khách trả phí đang dùng</div><div class="v"><%= Number(counts.paying || 0) %></div><div class="s">Tổng <%= Number(counts.total || 0) %> tài khoản</div></div>
+  <div class="stat"><div class="k">Đang dùng thử</div><div class="v"><%= Number(counts.trial || 0) %></div><div class="s"><%= Number(counts.new_this_month || 0) %> đăng ký mới tháng này</div></div>
+  <div class="stat"><div class="k">Doanh thu tháng này</div><div class="v" style="font-size:22px"><%= u.fmtVnd(money.total) %></div><div class="s"><%= money.n %> lần gia hạn</div></div>
+  <div class="stat"><div class="k">Lượt AI tháng này</div><div class="v"><%= Number(ai.turns || 0).toLocaleString('vi-VN') %></div><div class="s"><%= Number(ai.calls || 0).toLocaleString('vi-VN') %> lần gọi model<% if (ai.costUsd) { %> · ~<%= ai.costUsd.toFixed(2) %> USD<% } %><% if (Number(ai.failed)) { %> · <%= ai.failed %> lỗi<% } %></div></div>
+</div>
+<div class="grid g2">
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Sắp hết hạn trong 7 ngày (<%= Number(counts.expiring || 0) %>)</h2>
+    <% if (!expiring.length) { %><p class="muted" style="padding:0 10px 10px">Không có ai.</p><% } else { %>
+    <table>
+      <tr><th>Khách</th><th>Gói</th><th>Hết hạn</th></tr>
+      <% expiring.forEach(function (x) { %>
+        <tr><td><a href="/admin/khach-hang/<%= x.id %>"><%= x.email %></a><div class="small muted"><%= x.company %></div></td><td><%= x.plan_name %></td><td><%= u.fmtDate(x.paid_until) %></td></tr>
+      <% }) %>
+    </table><% } %>
+  </div>
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Đăng ký gần đây</h2>
+    <table>
+      <tr><th>Khách</th><th>Ngày đăng ký</th><th>Email</th></tr>
+      <% recent.forEach(function (x) { %>
+        <tr><td><a href="/admin/khach-hang/<%= x.id %>"><%= x.email %></a><div class="small muted"><%= x.company %></div></td><td><%= u.fmtDate(x.created_at) %></td><td><%- x.email_verified_at ? '<span class="badge ok">Đã xác minh</span>' : '<span class="badge warn">Chưa xác minh</span>' %></td></tr>
+      <% }) %>
+    </table>
+  </div>
+</div>
+<p class="small muted">Model AI đang dùng: <span class="mono"><%= aiModel %></span></p>
+<%- include('../partials/foot') %>

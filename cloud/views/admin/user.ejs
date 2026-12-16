@@ -1,0 +1,122 @@
+<%- include('../partials/head') %>
+<p class="small"><a href="/admin/khach-hang">← Khách hàng</a></p>
+<h1><%= user.email %> <%- include('../partials/subbadge', { sub }) %><% if (user.role === 'admin') { %> <span class="badge">Quản trị</span><% } %></h1>
+<p class="muted"><%= [user.full_name, user.company, user.phone].filter(Boolean).join(' · ') || 'Chưa có thông tin' %> · Đăng ký <%= u.fmtDate(user.created_at) %></p>
+
+<div class="grid g3">
+  <div class="card">
+    <h2>Gói</h2>
+    <dl class="kv" style="grid-template-columns:110px 1fr">
+      <dt>Gói</dt><dd><b><%= sub.plan ? sub.plan.name : user.plan_code %></b></dd>
+      <dt>Hạn</dt><dd><%= u.fmtDate(sub.paidUntil) %><% if (sub.active) { %> <span class="muted">(còn <%= sub.daysLeft %> ngày)</span><% } %></dd>
+      <dt>Email</dt><dd><%= user.email_verified_at ? 'Đã xác minh ' + u.fmtDate(user.email_verified_at) : 'Chưa xác minh' %></dd>
+    </dl>
+    <%- include('../partials/meter', { sub }) %>
+    <% if (!user.email_verified_at) { %>
+      <form method="post" action="/admin/khach-hang/<%= user.id %>/xac-minh" style="margin-top:12px"><%- include('../partials/csrf') %><button class="btn ghost sm">Xác minh email thay khách</button></form>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <h2>Máy</h2>
+    <% if (device) { %>
+      <dl class="kv" style="grid-template-columns:110px 1fr">
+        <dt>Tên máy</dt><dd><b><%= device.machine_name || 'Không rõ' %></b></dd>
+        <dt>Gắn từ</dt><dd><%= u.fmtDateTime(device.bound_at) %></dd>
+        <dt>App</dt><dd><%= live ? 'Đang đăng nhập · ' + u.fmtDateTime(live.last_used_at) : 'Đã đăng xuất' %></dd>
+      </dl>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/go-may" onsubmit="return confirm('Gỡ máy của khách? App trên máy đó sẽ bị đăng xuất.')"><%- include('../partials/csrf') %><button class="btn danger sm">Gỡ máy</button></form>
+        <% if (live) { %><form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/dang-xuat-app"><%- include('../partials/csrf') %><button class="btn ghost sm">Đăng xuất app</button></form><% } %>
+      </div>
+    <% } else { %><p class="muted">Chưa gắn máy.</p><% } %>
+  </div>
+
+  <div class="card">
+    <h2>Tài khoản</h2>
+    <p>Trạng thái: <b><%= user.status === 'locked' ? 'Bị khóa' : 'Hoạt động' %></b></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <% if (user.status === 'locked') { %>
+        <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/mo-khoa"><%- include('../partials/csrf') %><button class="btn ghost sm">Mở khóa</button></form>
+      <% } else { %>
+        <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/khoa" onsubmit="return confirm('Khóa tài khoản này? Khách sẽ bị đăng xuất khỏi app và web.')"><%- include('../partials/csrf') %><button class="btn danger sm">Khóa tài khoản</button></form>
+      <% } %>
+      <form class="inline" method="post" action="/admin/khach-hang/<%= user.id %>/quyen" onsubmit="return confirm('Đổi quyền quản trị?')"><%- include('../partials/csrf') %><input type="hidden" name="role" value="<%= user.role === 'admin' ? 'user' : 'admin' %>"><button class="btn ghost sm"><%= user.role === 'admin' ? 'Bỏ quyền quản trị' : 'Cấp quyền quản trị' %></button></form>
+    </div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Gia hạn</h2>
+    <p class="small muted">Số ngày được cộng tiếp vào hạn hiện tại (nếu đang dùng gói trả phí). 1 tháng = 30 ngày.</p>
+    <form method="post" action="/admin/khach-hang/<%= user.id %>/gia-han">
+      <%- include('../partials/csrf') %>
+      <div class="row">
+        <div><label>Gói</label><select name="plan_code"><% plans.forEach(function (p) { %><option value="<%= p.code %>" <%= p.code === user.plan_code ? 'selected' : '' %>><%= p.name %><%= p.active ? '' : ' (đã ẩn)' %></option><% }) %></select></div>
+        <div><label>Số tháng</label><select name="months"><option value="1">1 tháng</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12">12 tháng</option><option value="0">0</option></select></div>
+        <div><label>Thêm ngày</label><input type="number" name="days" value="0" min="0" max="365"></div>
+      </div>
+      <div class="row">
+        <div><label>Số tiền đã nhận (đ)</label><input type="text" name="amount_vnd" inputmode="numeric" placeholder="0"></div>
+        <div><label>Ghi chú</label><input type="text" name="note" placeholder="VD: CK Vietcombank 16/12"></div>
+      </div>
+      <button class="btn" style="margin-top:14px">Gia hạn</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Tặng thêm lượt AI tháng này</h2>
+    <form method="post" action="/admin/khach-hang/<%= user.id %>/tang-luot" class="row">
+      <%- include('../partials/csrf') %>
+      <div><label>Số lượt (số âm để bớt)</label><input type="number" name="amount" value="100"></div>
+      <button class="btn ghost shrink">Lưu</button>
+    </form>
+    <h2 style="margin-top:22px">Thông tin và ghi chú</h2>
+    <form method="post" action="/admin/khach-hang/<%= user.id %>/ghi-chu">
+      <%- include('../partials/csrf') %>
+      <div class="row">
+        <div><label>Họ tên</label><input type="text" name="full_name" value="<%= user.full_name %>"></div>
+        <div><label>Công ty</label><input type="text" name="company" value="<%= user.company %>"></div>
+        <div><label>Điện thoại</label><input type="text" name="phone" value="<%= user.phone %>"></div>
+      </div>
+      <label>Ghi chú nội bộ (khách không thấy)</label>
+      <textarea name="admin_note"><%= user.admin_note || '' %></textarea>
+      <button class="btn ghost" style="margin-top:10px">Lưu</button>
+    </form>
+  </div>
+</div>
+
+<div class="card tablecard">
+  <h2 style="padding:12px 0 0 10px">Lịch sử gia hạn</h2>
+  <% if (!payments.length) { %><p class="muted" style="padding:0 10px 10px">Chưa có.</p><% } else { %>
+  <table>
+    <tr><th>Ngày</th><th>Gói</th><th>Thời gian</th><th class="num">Số tiền</th><th>Hạn mới</th><th>Ghi chú</th><th>Người làm</th></tr>
+    <% payments.forEach(function (p) { %>
+      <tr><td><%= u.fmtDateTime(p.created_at) %></td><td><%= p.plan_name %></td><td><%= p.months ? p.months + ' tháng' : '' %><%= p.months && p.days ? ' + ' : '' %><%= p.days ? p.days + ' ngày' : '' %></td><td class="num"><%= u.fmtVnd(p.amount_vnd) %></td><td><%= u.fmtDate(p.paid_until_after) %></td><td><%= p.note %></td><td class="small"><%= p.method === 'payos' ? 'PayOS' : (p.by_email || '') %></td></tr>
+    <% }) %>
+  </table><% } %>
+</div>
+
+<div class="grid g2">
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Dùng AI 30 ngày qua</h2>
+    <% if (!usage.length) { %><p class="muted" style="padding:0 10px 10px">Chưa dùng.</p><% } else { %>
+    <table>
+      <tr><th>Ngày</th><th class="num">Lượt</th><th class="num">Token vào</th><th class="num">Token ra</th><th class="num">Chi phí ~USD</th></tr>
+      <% usage.forEach(function (d) { %>
+        <tr><td><%= u.fmtDate(d.day) %></td><td class="num"><%= d.turns %></td><td class="num"><%= Number(d.pin).toLocaleString('vi-VN') %></td><td class="num"><%= Number(d.pout).toLocaleString('vi-VN') %></td><td class="num"><%= d.costUsd.toFixed(3) %></td></tr>
+      <% }) %>
+    </table><% } %>
+  </div>
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Lịch sử máy</h2>
+    <% if (!deviceHistory.length) { %><p class="muted" style="padding:0 10px 10px">Chưa có.</p><% } else { %>
+    <table>
+      <tr><th>Tên máy</th><th>Gắn</th><th>Gỡ</th></tr>
+      <% deviceHistory.forEach(function (d) { %>
+        <tr><td><%= d.machine_name || '—' %></td><td><%= u.fmtDateTime(d.bound_at) %></td><td><%= d.unbound_at ? u.fmtDateTime(d.unbound_at) + (d.unbound_by === 'admin' ? ' (quản trị)' : ' (khách)') : 'Đang dùng' %></td></tr>
+      <% }) %>
+    </table><% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

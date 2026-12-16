@@ -1,0 +1,99 @@
+<%- include('partials/head') %>
+<h1>Tài khoản</h1>
+<p class="muted"><%= me.email %><%= me.company ? ' · ' + me.company : '' %></p>
+
+<% if (sub.reason === 'expired') { %>
+  <div class="alert error">Gói đã hết hạn<%= sub.paidUntil ? ' từ ' + u.fmtDate(sub.paidUntil) : '' %>. App sẽ không dùng được AI cho tới khi gia hạn.</div>
+<% } else if (sub.expiringSoon) { %>
+  <div class="alert warn">Gói còn <%= sub.daysLeft %> ngày, hết hạn ngày <%= u.fmtDate(sub.paidUntil) %>. Gia hạn sớm không mất ngày, số ngày được cộng dồn.</div>
+<% } %>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Gói đang dùng <%- include('partials/subbadge', { sub }) %></h2>
+    <dl class="kv">
+      <dt>Gói</dt><dd><b><%= sub.plan ? sub.plan.name : '—' %></b></dd>
+      <dt>Hạn sử dụng</dt><dd><%= u.fmtDate(sub.paidUntil) %><% if (sub.active) { %> <span class="muted">(còn <%= sub.daysLeft %> ngày)</span><% } %></dd>
+    </dl>
+    <%- include('partials/meter', { sub }) %>
+  </div>
+
+  <div class="card" id="may">
+    <h2>Máy đang dùng</h2>
+    <% if (device) { %>
+      <dl class="kv">
+        <dt>Tên máy</dt><dd><b><%= device.machine_name || 'Không rõ tên' %></b></dd>
+        <dt>Gắn từ</dt><dd><%= u.fmtDateTime(device.bound_at) %></dd>
+        <dt>Trạng thái app</dt><dd><%= live ? 'Đang đăng nhập (lần cuối ' + u.fmtDateTime(live.last_used_at) + ')' : 'Đã đăng xuất' %></dd>
+      </dl>
+      <p class="small muted" style="margin-top:12px">Đổi máy hoặc cài lại Windows thì gỡ máy này rồi đăng nhập app trên máy mới. Mỗi <%= selfUnbindDays %> ngày tự gỡ được 1 lần.</p>
+      <% if (unbindBlockedUntil) { %>
+        <p class="small">Lần gỡ tiếp theo: <b><%= u.fmtDate(unbindBlockedUntil) %></b>. Cần gấp thì liên hệ hỗ trợ<%= supportContact ? ': ' + supportContact : '' %>.</p>
+      <% } else { %>
+        <form method="post" action="/tai-khoan/go-may" onsubmit="return confirm('Gỡ máy này? App trên máy đó sẽ bị đăng xuất.')">
+          <%- include('partials/csrf') %>
+          <button class="btn danger sm">Gỡ máy</button>
+        </form>
+      <% } %>
+    <% } else { %>
+      <p>Chưa gắn máy nào. Lần đầu đăng nhập app, máy đó sẽ được gắn với tài khoản này.</p>
+    <% } %>
+  </div>
+</div>
+
+<div class="card" id="gia-han">
+  <h2>Gia hạn</h2>
+  <% if (plans.length) { %>
+    <div class="tablecard" style="padding:0;margin-bottom:14px">
+      <table>
+        <tr><th>Gói</th><th class="num">Lượt AI mỗi tháng</th><th class="num">Giá mỗi tháng</th></tr>
+        <% plans.forEach(function (p) { %>
+          <tr><td><b><%= p.name %></b></td><td class="num"><%= p.monthly_quota.toLocaleString('vi-VN') %></td><td class="num"><%= p.price_vnd ? u.fmtVnd(p.price_vnd) : 'Liên hệ' %></td></tr>
+        <% }) %>
+      </table>
+    </div>
+  <% } %>
+  <% if (bankInfo) { %>
+    <p>Chuyển khoản theo thông tin dưới đây, nội dung ghi <b class="mono"><%= me.email %></b>. Chúng tôi gia hạn trong ngày làm việc.</p>
+    <div class="pre"><%= bankInfo %></div>
+  <% } else { %>
+    <p>Liên hệ <%= supportContact || 'bộ phận hỗ trợ' %> để gia hạn.</p>
+  <% } %>
+  <p class="small muted" style="margin-top:10px">Thanh toán tự động bằng mã QR sẽ có trong bản sau.</p>
+</div>
+
+<% if (payments.length) { %>
+<div class="card tablecard">
+  <h2 style="padding:12px 0 0 10px">Lịch sử gia hạn</h2>
+  <table>
+    <tr><th>Ngày</th><th>Gói</th><th>Thời gian</th><th class="num">Số tiền</th><th>Hạn mới</th></tr>
+    <% payments.forEach(function (p) { %>
+      <tr><td><%= u.fmtDate(p.created_at) %></td><td><%= p.plan_name %></td><td><%= p.months ? p.months + ' tháng' : '' %><%= p.months && p.days ? ' + ' : '' %><%= p.days ? p.days + ' ngày' : '' %></td><td class="num"><%= u.fmtVnd(p.amount_vnd) %></td><td><%= u.fmtDate(p.paid_until_after) %></td></tr>
+    <% }) %>
+  </table>
+</div>
+<% } %>
+
+<div class="grid g2">
+  <div class="card" id="thong-tin">
+    <h2>Thông tin</h2>
+    <form method="post" action="/tai-khoan/thong-tin">
+      <%- include('partials/csrf') %>
+      <label for="full_name">Họ tên</label><input id="full_name" type="text" name="full_name" value="<%= me.full_name %>">
+      <label for="company">Công ty / xưởng</label><input id="company" type="text" name="company" value="<%= me.company %>">
+      <label for="phone">Số điện thoại</label><input id="phone" type="text" name="phone" value="<%= me.phone %>">
+      <button class="btn ghost block">Lưu</button>
+    </form>
+  </div>
+  <div class="card" id="mat-khau">
+    <h2>Đổi mật khẩu</h2>
+    <form method="post" action="/tai-khoan/doi-mat-khau">
+      <%- include('partials/csrf') %>
+      <label for="current">Mật khẩu hiện tại</label><input id="current" type="password" name="current" required autocomplete="current-password">
+      <label for="np">Mật khẩu mới</label><input id="np" type="password" name="password" required minlength="8" autocomplete="new-password">
+      <label for="np2">Nhập lại</label><input id="np2" type="password" name="password2" required minlength="8" autocomplete="new-password">
+      <button class="btn ghost block">Đổi mật khẩu</button>
+    </form>
+  </div>
+</div>
+<%- include('partials/foot') %>

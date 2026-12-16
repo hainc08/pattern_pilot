@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<div class="narrow card">
+  <h1>Gửi lại email xác minh</h1>
+  <form method="post" action="/gui-lai-xac-minh">
+    <%- include('partials/csrf') %>
+    <label for="email">Email đã đăng ký</label>
+    <input id="email" type="email" name="email" required autocomplete="email">
+    <button class="btn block">Gửi lại</button>
+  </form>
+</div>
+<%- include('partials/foot') %>

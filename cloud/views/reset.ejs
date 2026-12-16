@@ -1,0 +1,15 @@
+<%- include('partials/head') %>
+<div class="narrow card">
+  <h1>Đặt mật khẩu mới</h1>
+  <% if (error) { %><div class="alert error"><%= error %></div><% } %>
+  <form method="post" action="/dat-lai-mat-khau">
+    <%- include('partials/csrf') %>
+    <input type="hidden" name="token" value="<%= token %>">
+    <label for="password">Mật khẩu mới (ít nhất 8 ký tự)</label>
+    <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password">
+    <label for="password2">Nhập lại</label>
+    <input id="password2" type="password" name="password2" required minlength="8" autocomplete="new-password">
+    <button class="btn block">Lưu mật khẩu</button>
+  </form>
+</div>
+<%- include('partials/foot') %>

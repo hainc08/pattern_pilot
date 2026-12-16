@@ -1,0 +1,28 @@
+<%- include('partials/head') %>
+<section class="hero">
+  <h1>Trợ lý AI cho Optitex</h1>
+  <p>Ra lệnh bằng tiếng Việt để sửa rập trong Optitex: tăng giảm dài rộng, đọc thông số, so sánh hai mẫu. AI đã có sẵn trong gói, anh/chị không cần tự lấy khóa AI.</p>
+  <p style="margin-top:22px">
+    <% if (me) { %><a class="btn" href="/tai-khoan">Vào trang tài khoản</a>
+    <% } else { %><a class="btn" href="/dang-ky">Đăng ký dùng thử <%= trialDays %> ngày</a> <a class="btn ghost" href="/dang-nhap">Đăng nhập</a><% } %>
+  </p>
+</section>
+<div class="grid g2">
+  <div class="card">
+    <h2>Bắt đầu thế nào</h2>
+    <ol class="steps">
+      <li>Đăng ký tài khoản và xác minh email. Anh/chị được dùng thử <%= trialDays %> ngày.</li>
+      <li>Cài app PatternPilot trên máy đã có Optitex 25.</li>
+      <li>Mở app, đăng nhập bằng email và mật khẩu vừa tạo.</li>
+      <li>Trước khi hết hạn, gia hạn theo tháng trên trang Tài khoản.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Cần biết</h2>
+    <p>Mỗi tài khoản dùng trên <b>1 máy</b>. Khi đổi máy, anh/chị tự gỡ máy cũ trên trang Tài khoản.</p>
+    <p>Mỗi máy chỉ đăng nhập <b>1 tài khoản</b> tại một thời điểm.</p>
+    <p>Anh/chị cần có license Optitex riêng. PatternPilot không kèm theo và không thay thế license Optitex.</p>
+    <p>File rập vẫn nằm trên máy của anh/chị, không gửi lên máy chủ.</p>
+  </div>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,8 @@
+<%- include('partials/head') %>
+<div class="narrow card">
+  <h1><%= title %></h1>
+  <% if (text) { %><p><%= text %></p><% } %>
+  <% if (locals.resend) { %><p class="small muted">Chưa nhận được email? <a href="/gui-lai-xac-minh">Gửi lại email xác minh</a>.</p><% } %>
+  <p><a href="/">Về trang chủ</a></p>
+</div>
+<%- include('partials/foot') %>
