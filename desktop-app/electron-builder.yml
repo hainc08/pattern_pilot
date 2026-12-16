@@ -9,15 +9,11 @@ directories:
 files:
   - out/**
   - package.json
+# The MCP server ships as ocp-mcp.exe (PyInstaller, built by scripts\dev.ps1 -Package),
+# so the target PC needs no Python.
 extraResources:
-  - from: ../mcp-server
+  - from: ../mcp-server/build/dist/ocp-mcp
     to: mcp-server
-    filter:
-      - ocp_mcp/**
-      - pyproject.toml
-      - requirements.txt
-      - "!**/__pycache__/**"
-      - "!.venv/**"
 asar: true
 win:
   target:

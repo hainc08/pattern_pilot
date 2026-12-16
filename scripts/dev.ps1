@@ -79,7 +79,30 @@ if ($Test) {
 Push-Location $Desktop
 try {
     if ($Package) {
+        # 1. The MCP server as a standalone ocp-mcp.exe, so the target PC needs no Python.
+        Push-Location $Server
+        try {
+            Invoke-Step 'Install PyInstaller' { & $Python -m pip install --quiet "pyinstaller>=6.10" }
+            Invoke-Step 'Build ocp-mcp.exe' {
+                & $Python -m PyInstaller --noconfirm --clean --onedir --console --name ocp-mcp `
+                    --distpath build\dist --workpath build\work --specpath build `
+                    --paths . `
+                    --collect-submodules mcp --collect-submodules ocp_mcp `
+                    --collect-submodules pywinauto --collect-submodules comtypes `
+                    packaging\ocp_mcp_entry.py
+            }
+            $Exe = Join-Path $Server 'build\dist\ocp-mcp\ocp-mcp.exe'
+            # The packaged server must start and list its tools over stdio.
+            Invoke-Step 'Check ocp-mcp.exe' { & $Python smoke_test.py --server $Exe }
+        }
+        finally {
+            Pop-Location
+        }
+        Push-Location $Desktop
+        # 2. The Electron app + installer (desktop-app\release\PatternPilot Setup <version>.exe).
         Invoke-Step 'Build Windows installer' { npm run dist }
+        Write-Host ''
+        Write-Host "Installer: $(Join-Path $Desktop 'release')" -ForegroundColor Green
     }
     else {
         Invoke-Step 'Start desktop app (dev)' { npm run dev }

@@ -21,12 +21,20 @@ export function defaultServerDir(): string {
     : resolve(app.getAppPath(), '..', 'mcp-server')
 }
 
+/** The MCP server built with PyInstaller and shipped inside the installer. */
+export function bundledServerExe(): string | null {
+  if (!app.isPackaged) return null
+  const exe = join(process.resourcesPath, 'mcp-server', 'ocp-mcp.exe')
+  return existsSync(exe) ? exe : null
+}
+
 export function defaults(): Settings {
   const serverDir = defaultServerDir()
   const venvPython = join(serverDir, '.venv', 'Scripts', 'python.exe')
+  const bundled = bundledServerExe()
   return {
     language: 'vi',
-    pythonPath: existsSync(venvPython) ? venvPython : 'python',
+    pythonPath: bundled || (existsSync(venvPython) ? venvPython : 'python'),
     serverDir,
     optitexAppDir: process.env.OPTITEX_APP_DIR || 'C:\\Program Files\\Optitex\\Optitex 25\\App',
     optitexSbcDir: process.env.OPTITEX_SBC_DIR || 'C:\\Users\\Public\\Optitex\\Optitex 25\\ScriptBuilder',

@@ -66,3 +66,8 @@ export function resolveBaseUrl(s: Settings): string {
   }
   return meta.baseUrl
 }
+
+/** True when pythonPath is the packaged MCP server (ocp-mcp.exe), which needs no "-m ocp_mcp". */
+export function isBundledServer(pythonPath: string): boolean {
+  return /(^|[\\/])ocp-mcp(\.exe)?$/i.test(pythonPath.trim())
+}

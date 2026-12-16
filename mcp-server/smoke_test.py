@@ -1,6 +1,7 @@
 """Stdio MCP smoke test: start the server, list tools, call two tools, print JSON.
 
 Run:  .venv\\Scripts\\python.exe smoke_test.py
+      .venv\\Scripts\\python.exe smoke_test.py --server build\\dist\\ocp-mcp\\ocp-mcp.exe   (packaged server)
 """
 import asyncio
 import json
@@ -13,7 +14,11 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 
 async def main() -> int:
     root = Path(__file__).resolve().parent
-    params = StdioServerParameters(command=sys.executable, args=["-m", "ocp_mcp"], cwd=str(root))
+    if "--server" in sys.argv:
+        exe = Path(sys.argv[sys.argv.index("--server") + 1]).resolve()
+        params = StdioServerParameters(command=str(exe), args=[], cwd=str(exe.parent))
+    else:
+        params = StdioServerParameters(command=sys.executable, args=["-m", "ocp_mcp"], cwd=str(root))
     async with stdio_client(params) as (r, w):
         async with ClientSession(r, w) as s:
             await s.initialize()

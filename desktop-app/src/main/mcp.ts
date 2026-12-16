@@ -1,6 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { existsSync } from 'node:fs'
+import { app } from 'electron'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { isBundledServer } from '../shared/providers'
 import type { Settings } from '../shared/types'
 
 export interface McpTool {
@@ -23,7 +26,10 @@ export class McpConnection {
 
   async connect(s: Settings): Promise<void> {
     await this.close()
-    if (!existsSync(s.serverDir)) throw new Error(`mcp-server folder not found: ${s.serverDir}`)
+    // Installed app: the server is a bundled ocp-mcp.exe (no Python needed on the PC).
+    const bundled = isBundledServer(s.pythonPath)
+    if (bundled && !existsSync(s.pythonPath)) throw new Error(`MCP server not found: ${s.pythonPath}`)
+    if (!bundled && !existsSync(s.serverDir)) throw new Error(`mcp-server folder not found: ${s.serverDir}`)
     const env: Record<string, string> = {}
     for (const [k, v] of Object.entries(process.env)) if (typeof v === 'string') env[k] = v
     Object.assign(env, {
@@ -34,10 +40,16 @@ export class McpConnection {
       OPTITEX_RUNNER: s.runner,
       OPTITEX_SHELL_ARGS: s.shellArgs
     })
+    if (app.isPackaged) {
+      // Scripts, logs and results go to the user's profile, never into the install folder.
+      const work = join(app.getPath('userData'), 'work')
+      mkdirSync(work, { recursive: true })
+      env.OCP_WORK_DIR = work
+    }
     const transport = new StdioClientTransport({
       command: s.pythonPath,
-      args: ['-m', 'ocp_mcp'],
-      cwd: s.serverDir,
+      args: bundled ? [] : ['-m', 'ocp_mcp'],
+      cwd: bundled ? dirname(s.pythonPath) : s.serverDir,
       env,
       stderr: 'pipe'
     })

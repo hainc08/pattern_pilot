@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Settings, SettingsView } from '../../shared/types'
 import type { Dict } from './i18n'
-import { PROVIDERS, providerMeta } from '../../shared/providers'
+import { isBundledServer, PROVIDERS, providerMeta } from '../../shared/providers'
 
 const api = window.companion
 
@@ -152,18 +152,25 @@ function ExternalSetup({
   serverDir: string
 }) {
   const [copied, setCopied] = useState(false)
+  const bundled = isBundledServer(pythonPath)
   const snippet =
     provider === 'claude-desktop'
       ? JSON.stringify(
-          { mcpServers: { optitex: { command: pythonPath, args: ['-m', 'ocp_mcp'], env: { PYTHONPATH: serverDir } } } },
+          {
+            mcpServers: {
+              optitex: bundled
+                ? { command: pythonPath, args: [] }
+                : { command: pythonPath, args: ['-m', 'ocp_mcp'], env: { PYTHONPATH: serverDir } }
+            }
+          },
           null,
           2
         )
       : [
           '[mcp_servers.optitex]',
           `command = ${JSON.stringify(pythonPath)}`,
-          'args = ["-m", "ocp_mcp"]',
-          `env = { PYTHONPATH = ${JSON.stringify(serverDir)} }`
+          bundled ? 'args = []' : 'args = ["-m", "ocp_mcp"]',
+          ...(bundled ? [] : [`env = { PYTHONPATH = ${JSON.stringify(serverDir)} }`])
         ].join('\n')
   const steps = provider === 'claude-desktop' ? t.claudeDesktopSteps : t.chatgptAppSteps
   const copy = async () => {
