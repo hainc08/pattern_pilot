@@ -35,6 +35,7 @@ Optitex 25 has no public COM API and its plugin SDK is private, so the server us
 | `optitex_live_action` | `focus`, `open_file`, `shortcut`, `menu` (all need `confirm=true`) |
 | `read_pattern_info` | Export a PDS file to DXF-AAMA (work folder) and list its pieces with width/height in cm. Dry run by default |
 | `make_pattern_variant` | Save a NEW PDS from a source file: `scale_percent`, `size`, and/or a motif (`flower`, `star`, `heart`, `circle`) drawn as internal lines on one piece, via AAMA export → edit → `@DELETEPIECE` + `@IMPORT /MERGE=YES`. Never overwrites; output in `runtime/results`. Dry run by default |
+| `resize_pattern` | Save a NEW PDS with pieces longer/shorter and/or wider/narrower, in cm (`length_cm`, `width_cm`, needs `read_pattern_info` first) or % (`length_percent`, `width_percent`), for every piece or the named `pieces`. Uses `@TRANSFORM /NAME /XSCALE /YSCALE` (length = Y axis, not yet checked on a licensed run), then exports the new file and measures it: `verify` lists expected vs actual size per piece (0.1 cm tolerance). Dry run by default |
 | `compare_patterns` | Compare two patterns (.pds via AAMA export, or .dxf) piece by piece: same / changed (width, height, perimeter deltas in cm) / added / removed. Dry run by default |
 | `add_motif_to_dxf` | Draw a motif on one piece of a DXF-AAMA file and save it as a new DXF + SVG preview (no Optitex needed) |
 
