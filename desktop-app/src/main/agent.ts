@@ -42,6 +42,19 @@ export class ChatSession {
   reset(): void {
     this.abort?.abort()
     this.history = []
+    this.provider = null
+  }
+
+  /** The AI context to save with a task: "<provider>:<model>" and its message list. */
+  snapshot(): { provider: string | null; history: unknown[] } {
+    return { provider: this.provider, history: this.history.slice() }
+  }
+
+  /** Continue a saved task. If the provider or model changed since, send() starts a fresh context. */
+  restore(provider: string | null, history: unknown[]): void {
+    this.abort?.abort()
+    this.provider = provider
+    this.history = Array.isArray(history) ? history.slice() : []
   }
 
   cancel(): void {

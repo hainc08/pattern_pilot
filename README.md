@@ -39,6 +39,14 @@ Optitex 25 has no public COM API and its plugin SDK is private, so the server us
 | `compare_patterns` | Compare two patterns (.pds via AAMA export, or .dxf) piece by piece: same / changed (width, height, perimeter deltas in cm) / added / removed. Dry run by default |
 | `add_motif_to_dxf` | Draw a motif on one piece of a DXF-AAMA file and save it as a new DXF + SVG preview (no Optitex needed) |
 
+## Design tasks (history)
+
+Every chat is saved as a **task** on this PC, so you can start a new one or reopen an old one and carry on, like the chat list in Claude. Use **☰ Tasks** above the pattern bar to list, search, rename or delete tasks, and **+ New task** to start one. A task is saved after every turn and every approval, with its messages, approval cards, the open pattern file and the AI context.
+
+- Tasks are JSON files in `<userData>\tasks\` (in development: `runtime\electron-user-data\tasks\`; installed app: `%APPDATA%\PatternPilot\tasks\`). API keys are never written there.
+- To delete every task, close the app and delete that folder.
+- A task made with another provider or model still opens, but the AI starts with a fresh context; the old messages stay visible.
+
 ## Requirements
 
 - Windows 10/11 with a licensed **Optitex 25** install

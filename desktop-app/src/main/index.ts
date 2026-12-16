@@ -1,9 +1,11 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
-import type { ApprovalRequest, AppStatus, ChatItem, EnvStatus, LogEntry, Settings } from '../shared/types'
+import type { ApprovalRequest, AppStatus, ChatItem, EnvStatus, FeedEntry, LogEntry, Settings, TaskView } from '../shared/types'
 import { ChatSession } from './agent'
 import { McpConnection } from './mcp'
 import { getApiKey, loadSettings, saveSettings, settingsView } from './settings'
+import { closePending, deleteTask, listTasks, newTaskId, readTask, renameTask, titleFrom, writeTask } from './tasks'
 
 // In development keep Electron's profile inside the project folder.
 if (!app.isPackaged) {
@@ -30,9 +32,17 @@ function setStatus(patch: Partial<AppStatus>): void {
   send('status', status)
 }
 
-let chatSeq = 0
+// Ids stay unique across app restarts, since saved tasks keep them.
 function chat(item: Omit<ChatItem, 'id'>): void {
-  send('chat', { id: `m${++chatSeq}`, ...item })
+  send('chat', { id: randomUUID(), ...item })
+}
+
+// The task the chat belongs to. null = a new task that has no message yet (nothing saved).
+let currentTask: { id: string; title: string; createdAt: string } | null = null
+
+function dropPendingApprovals(): void {
+  for (const [, done] of pendingApprovals) done(false)
+  pendingApprovals.clear()
 }
 
 const session = new ChatSession(mcp, {
@@ -134,31 +144,83 @@ ipcMain.handle('status:refresh', () => refreshEnv())
 ipcMain.handle('mcp:reconnect', () => connectMcp())
 ipcMain.handle('chat:reset', () => {
   session.reset()
-  for (const [, done] of pendingApprovals) done(false)
-  pendingApprovals.clear()
+  dropPendingApprovals()
+  currentTask = null
 })
 ipcMain.handle('chat:cancel', () => {
-  for (const [, done] of pendingApprovals) done(false)
-  pendingApprovals.clear()
+  dropPendingApprovals()
   session.cancel()
 })
 ipcMain.handle('chat:send', async (_e, text: string, patternFile?: string) => {
   const s = loadSettings()
+  if (!currentTask) currentTask = { id: newTaskId(), title: titleFrom(String(text || '')), createdAt: new Date().toISOString() }
   const file = typeof patternFile === 'string' && /\.(pds|dsn)$/i.test(patternFile) ? patternFile : undefined
   try {
     await session.send(s, getApiKey(s.llmProvider), String(text || '').slice(0, 20_000), file)
     void refreshEnv()
-    return { ok: true }
+    return { ok: true, taskId: currentTask?.id }
   } catch (e) {
     const msg = (e as Error).name === 'AbortError' ? 'CANCELLED' : (e as Error).message
     log('error', 'llm', 'Chat failed', msg)
-    return { ok: false, error: msg }
+    return { ok: false, error: msg, taskId: currentTask?.id }
   }
 })
 ipcMain.handle('approval:respond', (_e, id: string, approved: boolean) => {
   const done = pendingApprovals.get(id)
   pendingApprovals.delete(id)
   done?.(Boolean(approved))
+})
+
+// --- Design tasks (saved on this PC) -------------------------------------
+ipcMain.handle('tasks:list', () => listTasks())
+ipcMain.handle('tasks:current', () => currentTask?.id ?? null)
+/** The renderer saves what it shows; the AI context is added from the session. */
+ipcMain.handle('tasks:save', (_e, id: string, view: { feed: FeedEntry[]; patternFile: string | null; baseFile: string | null }) => {
+  if (!currentTask || currentTask.id !== id) return false
+  const prev = readTask(id)
+  const { provider, history } = session.snapshot()
+  try {
+    writeTask({
+      version: 1,
+      id,
+      title: prev?.title || currentTask.title,
+      createdAt: prev?.createdAt || currentTask.createdAt,
+      updatedAt: new Date().toISOString(),
+      provider,
+      history,
+      feed: Array.isArray(view?.feed) ? view.feed : [],
+      patternFile: view?.patternFile ?? null,
+      baseFile: view?.baseFile ?? null
+    })
+    return true
+  } catch (e) {
+    log('error', 'app', 'Could not save the task', (e as Error).message)
+    return false
+  }
+})
+ipcMain.handle('tasks:open', (_e, id: string): TaskView | null => {
+  if (session.busy) return null
+  const rec = readTask(id)
+  if (!rec) return null
+  dropPendingApprovals()
+  session.restore(rec.provider, rec.history)
+  currentTask = { id: rec.id, title: rec.title, createdAt: rec.createdAt }
+  const { history: _h, version: _v, ...view } = rec
+  return { ...view, feed: closePending(rec.feed || []) }
+})
+ipcMain.handle('tasks:rename', (_e, id: string, title: string) => {
+  const t = renameTask(id, String(title || ''))
+  if (t && currentTask?.id === id) currentTask.title = t.title
+  return t
+})
+ipcMain.handle('tasks:delete', (_e, id: string) => {
+  deleteTask(id)
+  if (currentTask?.id === id) {
+    session.reset()
+    dropPendingApprovals()
+    currentTask = null
+  }
+  return listTasks()
 })
 
 app.whenReady().then(createWindow)

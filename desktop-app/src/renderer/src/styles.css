@@ -115,3 +115,18 @@ button.chip.on { background: var(--accent-soft); border-color: var(--accent); co
 .approval code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; word-break: break-all; }
 .approval .preview img { display: block; max-width: 220px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .approval details summary { cursor: pointer; font-size: 12px; }
+
+/* Design tasks */
+.tasks { margin: 8px 10px 6px; display: grid; gap: 6px; }
+.tasks-head { display: flex; gap: 6px; align-items: center; }
+.task-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.task-list { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 6px; display: grid; gap: 4px; max-height: 45vh; overflow-y: auto; }
+.task-search, .task-rename { width: 100%; font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.task-empty { padding: 6px; }
+.task-item { display: flex; gap: 4px; align-items: center; border-radius: 6px; }
+.task-item.on { background: var(--accent-soft); }
+.task-open { flex: 1; min-width: 0; text-align: left; border: none; background: transparent; padding: 5px 6px; display: grid; gap: 1px; }
+.task-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-meta { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-actions { display: flex; gap: 2px; flex: none; }
+.notice { margin: 0; padding: 6px 10px; border-radius: 6px; background: #fff7e0; color: #7a5a00; font-size: 12px; }

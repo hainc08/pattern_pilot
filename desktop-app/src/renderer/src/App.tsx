@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ApprovalRequest, AppStatus, ChatItem, Lang, LogEntry, SettingsView } from '../../shared/types'
+import type { ApprovalRequest, AppStatus, ChatItem, FeedEntry, Lang, LogEntry, SettingsView, TaskSummary } from '../../shared/types'
 import { dictionaries, type Dict } from './i18n'
 import SettingsPanel from './Settings'
 
 const api = window.companion
 
-type Feed =
-  | { type: 'chat'; item: ChatItem }
-  | { type: 'approval'; req: ApprovalRequest; state: 'pending' | 'approved' | 'rejected' }
+type Feed = FeedEntry
 
 export default function App() {
   const [settings, setSettings] = useState<SettingsView | null>(null)
@@ -22,6 +20,11 @@ export default function App() {
   // The file open before the last drop: the base style to compare with.
   const [baseFile, setBaseFile] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  // Design tasks saved on this PC
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const [tasks, setTasks] = useState<TaskSummary[]>([])
+  const [tasksOpen, setTasksOpen] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   const lang: Lang = settings?.language || 'vi'
@@ -36,8 +39,20 @@ export default function App() {
       api.onChat((m) => setFeed((f) => [...f, { type: 'chat', item: m }])),
       api.onApproval((req) => setFeed((f) => [...f, { type: 'approval', req, state: 'pending' }]))
     ]
+    void api.listTasks().then(setTasks)
     return () => offs.forEach((off) => off())
   }, [])
+
+  // Save the task whenever its chat settles (after each turn, approval, or file change).
+  useEffect(() => {
+    if (!taskId || busy || feed.length === 0) return
+    const timer = setTimeout(() => {
+      void api.saveTask(taskId, { feed, patternFile, baseFile }).then((ok) => {
+        if (ok) void api.listTasks().then(setTasks)
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [taskId, busy, feed, patternFile, baseFile])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -53,6 +68,7 @@ export default function App() {
     addLocal('user', text)
     setBusy(true)
     const res = await api.sendChat(text, patternFile || undefined)
+    if (res.taskId) setTaskId(res.taskId)
     setBusy(false)
     if (!res.ok) {
       const msg =
@@ -84,9 +100,45 @@ export default function App() {
     )
   }
 
-  const newChat = () => {
+  const newTask = () => {
     void api.resetChat()
     setFeed([])
+    setTaskId(null)
+    setNotice(null)
+    setTasksOpen(false)
+  }
+
+  const openTask = async (id: string) => {
+    if (busy) return
+    const v = await api.openTask(id)
+    if (!v) {
+      setTasks(await api.listTasks())
+      return
+    }
+    setFeed(v.feed)
+    setPatternFile(v.patternFile)
+    setBaseFile(v.baseFile)
+    setTaskId(v.id)
+    setTasksOpen(false)
+    // The saved AI context only fits the provider/model it was made with.
+    const nowProvider = settings ? `${settings.llmProvider}:` : ''
+    const sameProvider = !v.provider || !settings || (v.provider.startsWith(nowProvider) && (!settings.model || v.provider === nowProvider + settings.model))
+    setNotice(sameProvider ? null : t.taskOtherProvider(v.provider || ''))
+  }
+
+  const renameTask = async (id: string, title: string) => {
+    await api.renameTask(id, title)
+    setTasks(await api.listTasks())
+  }
+
+  const deleteTask = async (id: string) => {
+    const list = await api.deleteTask(id)
+    setTasks(list)
+    if (id === taskId) {
+      setFeed([])
+      setTaskId(null)
+      setNotice(null)
+    }
   }
 
   const toggleLang = async () => {
@@ -131,6 +183,22 @@ export default function App() {
         <SettingsPanel t={t} settings={settings} onSaved={setSettings} />
       ) : (
         <>
+          <TaskBar
+            t={t}
+            lang={lang}
+            tasks={tasks}
+            currentId={taskId}
+            open={tasksOpen}
+            busy={busy}
+            onToggle={() => {
+              if (!tasksOpen) void api.listTasks().then(setTasks)
+              setTasksOpen(!tasksOpen)
+            }}
+            onNew={newTask}
+            onOpen={(id) => void openTask(id)}
+            onRename={(id, title) => void renameTask(id, title)}
+            onDelete={(id) => void deleteTask(id)}
+          />
           <PatternBar
             file={patternFile}
             base={baseFile}
@@ -143,6 +211,7 @@ export default function App() {
             onQuick={(prompt) => void sendText(prompt)}
           />
           <main className="feed">
+            {notice && <p className="notice">{notice}</p>}
             {feed.length === 0 && <p className="empty">{t.emptyChat}</p>}
             {feed.map((f) =>
               f.type === 'chat' ? (
@@ -169,8 +238,8 @@ export default function App() {
               }}
             />
             <div className="composer-actions">
-              <button className="ghost" onClick={newChat} disabled={busy}>
-                {t.newChat}
+              <button className="ghost" onClick={newTask} disabled={busy}>
+                + {t.newTask}
               </button>
               {busy ? (
                 <button className="danger" onClick={() => void api.cancelChat()}>
@@ -188,6 +257,114 @@ export default function App() {
 
       <LogPanel open={logOpen} onToggle={() => setLogOpen(!logOpen)} logs={logs} onClear={() => setLogs([])} t={t} />
     </div>
+  )
+}
+
+function TaskBar({
+  t,
+  lang,
+  tasks,
+  currentId,
+  open,
+  busy,
+  onToggle,
+  onNew,
+  onOpen,
+  onRename,
+  onDelete
+}: {
+  t: Dict
+  lang: Lang
+  tasks: TaskSummary[]
+  currentId: string | null
+  open: boolean
+  busy: boolean
+  onToggle: () => void
+  onNew: () => void
+  onOpen: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const current = tasks.find((x) => x.id === currentId)
+  const q = query.trim().toLowerCase()
+  const shown = q ? tasks.filter((x) => x.title.toLowerCase().includes(q)) : tasks
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const nameOf = (p: string) => p.split(/[\\/]/).pop() || p
+  const commitRename = (id: string) => {
+    if (draft.trim()) onRename(id, draft)
+    setEditing(null)
+  }
+  return (
+    <section className="tasks">
+      <div className="tasks-head">
+        <button className={`chip ${open ? 'on' : ''}`} onClick={onToggle} title={t.tasksTitle}>
+          ☰ {t.tasks} ({tasks.length})
+        </button>
+        <span className="task-current" title={current?.title}>
+          {current ? current.title : t.taskUnsaved}
+        </span>
+        <button className="chip" onClick={onNew} disabled={busy}>
+          + {t.newTask}
+        </button>
+      </div>
+      {open && (
+        <div className="task-list">
+          <input className="task-search" value={query} placeholder={t.taskSearch} onChange={(e) => setQuery(e.target.value)} />
+          {shown.length === 0 && <div className="muted task-empty">{tasks.length === 0 ? t.tasksEmpty : t.taskNoMatch}</div>}
+          {busy && shown.length > 0 && <div className="muted task-empty">{t.taskBusy}</div>}
+          {shown.map((x) => (
+            <div key={x.id} className={`task-item ${x.id === currentId ? 'on' : ''}`}>
+              {editing === x.id ? (
+                <input
+                  className="task-rename"
+                  autoFocus
+                  value={draft}
+                  maxLength={120}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitRename(x.id)
+                    if (e.key === 'Escape') setEditing(null)
+                  }}
+                  onBlur={() => commitRename(x.id)}
+                />
+              ) : (
+                <button className="task-open" disabled={busy} onClick={() => onOpen(x.id)} title={x.title}>
+                  <span className="task-name">{x.title}</span>
+                  <span className="muted task-meta">
+                    {when(x.updatedAt)}
+                    {x.patternFile ? ` · ${nameOf(x.patternFile)}` : ''}
+                  </span>
+                </button>
+              )}
+              {confirmDelete === x.id ? (
+                <span className="task-actions">
+                  <button className="danger small" onClick={() => { setConfirmDelete(null); onDelete(x.id) }}>
+                    {t.taskDeleteConfirm}
+                  </button>
+                  <button className="ghost small" onClick={() => setConfirmDelete(null)}>
+                    {t.taskCancel}
+                  </button>
+                </span>
+              ) : (
+                <span className="task-actions">
+                  <button className="ghost small" title={t.taskRename} disabled={busy} onClick={() => { setDraft(x.title); setEditing(x.id) }}>
+                    ✎
+                  </button>
+                  <button className="ghost small" title={t.taskDelete} disabled={busy} onClick={() => setConfirmDelete(x.id)}>
+                    🗑
+                  </button>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -120,3 +120,25 @@ export interface ChatItem {
   text: string
   tool?: string
 }
+
+/** One entry of the chat feed as the renderer shows it (also what a saved task keeps). */
+export type FeedEntry =
+  | { type: 'chat'; item: ChatItem }
+  | { type: 'approval'; req: ApprovalRequest; state: 'pending' | 'approved' | 'rejected' }
+
+/** A design task as listed in the task panel. */
+export interface TaskSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  /** "<provider>:<model>" the task's AI context belongs to */
+  provider: string | null
+  patternFile: string | null
+}
+
+/** What the renderer gets back when it opens a saved task. */
+export interface TaskView extends TaskSummary {
+  feed: FeedEntry[]
+  baseFile: string | null
+}
