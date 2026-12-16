@@ -115,3 +115,14 @@ button.chip.on { background: var(--accent-soft); border-color: var(--accent); co
 .approval code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; word-break: break-all; }
 .approval .preview img { display: block; max-width: 220px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .approval details summary { cursor: pointer; font-size: 12px; }
+
+/* Design task history */
+.tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.task { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }
+.task.current { border-color: var(--accent); }
+.task-title { all: unset; cursor: pointer; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-title:hover { text-decoration: underline; }
+.task-title:disabled { cursor: default; text-decoration: none; opacity: 0.6; }
+.task input { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.task-meta { font-size: 12px; }
+.task-actions { display: flex; gap: 6px; }

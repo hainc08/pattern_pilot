@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { ApprovalRequest, AppStatus, ChatItem, LogEntry, Settings, SettingsView } from '../shared/types'
+import type { ApprovalRequest, AppStatus, ChatItem, FeedItem, LogEntry, Settings, SettingsView, TaskData, TasksState } from '../shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T) => cb(payload)
@@ -14,13 +14,20 @@ const api = {
   getStatus: (): Promise<AppStatus> => ipcRenderer.invoke('status:get'),
   refreshStatus: (): Promise<AppStatus> => ipcRenderer.invoke('status:refresh'),
   reconnect: (): Promise<AppStatus> => ipcRenderer.invoke('mcp:reconnect'),
-  sendChat: (text: string, patternFile?: string): Promise<{ ok: boolean; error?: string }> =>
+  sendChat: (text: string, patternFile?: string): Promise<{ ok: boolean; error?: string; taskId?: string }> =>
     ipcRenderer.invoke('chat:send', text, patternFile),
   /** Full path of a file dropped on the window (File.path no longer exists in Electron). */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   cancelChat: (): Promise<void> => ipcRenderer.invoke('chat:cancel'),
   resetChat: (): Promise<void> => ipcRenderer.invoke('chat:reset'),
   respondApproval: (id: string, approved: boolean): Promise<void> => ipcRenderer.invoke('approval:respond', id, approved),
+  listTasks: (): Promise<TasksState> => ipcRenderer.invoke('tasks:list'),
+  openTask: (id: string): Promise<{ ok: boolean; error?: string; task?: TaskData }> => ipcRenderer.invoke('tasks:open', id),
+  renameTask: (id: string, title: string): Promise<void> => ipcRenderer.invoke('tasks:rename', id, title),
+  deleteTask: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('tasks:delete', id),
+  saveTaskFeed: (id: string, feed: FeedItem[], patternFile?: string | null): Promise<void> =>
+    ipcRenderer.invoke('tasks:saveFeed', id, feed, patternFile),
+  onTasks: (cb: (s: TasksState) => void) => on<TasksState>('tasks', cb),
   onStatus: (cb: (s: AppStatus) => void) => on<AppStatus>('status', cb),
   onLog: (cb: (e: LogEntry) => void) => on<LogEntry>('log', cb),
   onChat: (cb: (m: ChatItem) => void) => on<ChatItem>('chat', cb),

@@ -120,3 +120,32 @@ export interface ChatItem {
   text: string
   tool?: string
 }
+
+/** What the chat panel shows: a message or an approval card. Saved as-is in a task. */
+export type FeedItem =
+  | { type: 'chat'; item: ChatItem }
+  | { type: 'approval'; req: ApprovalRequest; state: 'pending' | 'approved' | 'rejected' }
+
+/** One design task in the history list (the task file without its content). */
+export interface TaskSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  patternFile?: string
+}
+
+/** A saved design task: <userData>/tasks/<id>.json, local only, never holds API keys. */
+export interface TaskData extends TaskSummary {
+  /** "provider:model" the agent history was made with */
+  provider: string | null
+  feed: FeedItem[]
+  /** the LLM conversation in that provider's own format, used to continue the task */
+  agentHistory: unknown[]
+}
+
+/** Sent to the renderer whenever the list or the open task changes. */
+export interface TasksState {
+  currentId: string | null
+  tasks: TaskSummary[]
+}

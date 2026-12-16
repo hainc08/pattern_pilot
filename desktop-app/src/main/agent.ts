@@ -11,6 +11,8 @@ export interface AgentUi {
   assistant: (text: string) => void
   toolNote: (tool: string, text: string) => void
   requestApproval: (req: ApprovalRequest) => Promise<boolean>
+  /** A saved task made with another model: its LLM context could not be reused. */
+  contextReset?: () => void
 }
 
 /** Pattern tools start Optitex (and write a new file) when dry_run=false. */
@@ -42,6 +44,19 @@ export class ChatSession {
   reset(): void {
     this.abort?.abort()
     this.history = []
+    this.provider = null
+  }
+
+  /** The LLM context of the current task, to save it. */
+  state(): { provider: string | null; history: unknown[] } {
+    return { provider: this.provider, history: [...this.history] }
+  }
+
+  /** Continue a saved task with its own LLM context. */
+  load(provider: string | null, history: unknown[]): void {
+    this.abort?.abort()
+    this.provider = provider
+    this.history = Array.isArray(history) ? [...history] : []
   }
 
   cancel(): void {
@@ -148,6 +163,7 @@ export class ChatSession {
     const effective: Settings = { ...settings, baseUrl: resolveBaseUrl(settings) }
     if (!settings.model.trim()) throw new Error('NO_MODEL')
     if (this.provider !== `${settings.llmProvider}:${settings.model}`) {
+      if (this.history.length > 0) this.ui.contextReset?.()
       this.history = []
       this.provider = `${settings.llmProvider}:${settings.model}`
     }

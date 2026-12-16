@@ -1,9 +1,10 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import { join, resolve } from 'node:path'
-import type { ApprovalRequest, AppStatus, ChatItem, EnvStatus, LogEntry, Settings } from '../shared/types'
+import type { ApprovalRequest, AppStatus, ChatItem, EnvStatus, FeedItem, LogEntry, Settings, TaskData, TasksState } from '../shared/types'
 import { ChatSession } from './agent'
 import { McpConnection } from './mcp'
 import { getApiKey, loadSettings, saveSettings, settingsView } from './settings'
+import { TaskStore } from './tasks'
 
 // In development keep Electron's profile inside the project folder.
 if (!app.isPackaged) {
@@ -15,6 +16,9 @@ const mcp = new McpConnection()
 let status: AppStatus = { mcp: 'stopped', toolCount: 0 }
 let logSeq = 0
 const pendingApprovals = new Map<string, (ok: boolean) => void>()
+// Design tasks are saved on this machine only; created when the first message is sent.
+let tasks: TaskStore | null = null
+let currentTask: TaskData | null = null
 
 function send(channel: string, payload: unknown): void {
   win?.webContents.send(channel, payload)
@@ -43,8 +47,36 @@ const session = new ChatSession(mcp, {
     new Promise<boolean>((resolveApproval) => {
       pendingApprovals.set(req.id, resolveApproval)
       send('approval', req)
-    })
+    }),
+  contextReset: () => chat({ role: 'tool', tool: 'app', text: 'context-reset' })
 })
+
+function taskStore(): TaskStore {
+  if (!tasks) tasks = new TaskStore(join(app.getPath('userData'), 'tasks'))
+  return tasks
+}
+
+function tasksState(): TasksState {
+  return { currentId: currentTask?.id ?? null, tasks: taskStore().list() }
+}
+
+function saveCurrentTask(touch: boolean): void {
+  if (!currentTask) return
+  const st = session.state()
+  currentTask.provider = st.provider
+  currentTask.agentHistory = st.history
+  if (touch) currentTask.updatedAt = new Date().toISOString()
+  try {
+    taskStore().save(currentTask)
+  } catch (e) {
+    log('error', 'app', 'Could not save the task', (e as Error).message)
+  }
+}
+
+function stopPending(): void {
+  for (const [, done] of pendingApprovals) done(false)
+  pendingApprovals.clear()
+}
 
 async function refreshEnv(): Promise<AppStatus> {
   if (!mcp.connected) return status
@@ -133,26 +165,74 @@ ipcMain.handle('status:get', () => status)
 ipcMain.handle('status:refresh', () => refreshEnv())
 ipcMain.handle('mcp:reconnect', () => connectMcp())
 ipcMain.handle('chat:reset', () => {
+  stopPending()
   session.reset()
-  for (const [, done] of pendingApprovals) done(false)
-  pendingApprovals.clear()
+  currentTask = null
+  send('tasks', tasksState())
+})
+ipcMain.handle('tasks:list', () => tasksState())
+ipcMain.handle('tasks:open', (_e, id: string) => {
+  if (session.busy) return { ok: false, error: 'BUSY' }
+  const t = taskStore().get(String(id))
+  if (!t) return { ok: false, error: 'NOT_FOUND' }
+  stopPending()
+  // Approvals left open when the app closed can no longer run.
+  t.feed = t.feed.map((f) => (f.type === 'approval' && f.state === 'pending' ? { ...f, state: 'rejected' } : f))
+  session.load(t.provider, t.agentHistory)
+  currentTask = t
+  send('tasks', tasksState())
+  return { ok: true, task: t }
+})
+ipcMain.handle('tasks:rename', (_e, id: string, title: string) => {
+  const t = taskStore().rename(String(id), String(title || ''))
+  if (t && currentTask?.id === t.id) currentTask.title = t.title
+  send('tasks', tasksState())
+})
+ipcMain.handle('tasks:delete', (_e, id: string) => {
+  if (currentTask?.id === id) {
+    if (session.busy) return { ok: false, error: 'BUSY' }
+    stopPending()
+    session.reset()
+    currentTask = null
+  }
+  taskStore().delete(String(id))
+  send('tasks', tasksState())
+  return { ok: true }
+})
+/** The renderer owns what the panel shows (messages, card states); saved into the open task. */
+ipcMain.handle('tasks:saveFeed', (_e, id: string, feed: FeedItem[], patternFile?: string | null) => {
+  if (!currentTask || currentTask.id !== id || !Array.isArray(feed)) return
+  currentTask.feed = feed
+  currentTask.patternFile = patternFile || undefined
+  saveCurrentTask(false)
 })
 ipcMain.handle('chat:cancel', () => {
-  for (const [, done] of pendingApprovals) done(false)
-  pendingApprovals.clear()
+  stopPending()
   session.cancel()
 })
 ipcMain.handle('chat:send', async (_e, text: string, patternFile?: string) => {
   const s = loadSettings()
   const file = typeof patternFile === 'string' && /\.(pds|dsn)$/i.test(patternFile) ? patternFile : undefined
+  if (!currentTask) {
+    currentTask = taskStore().create(String(text || ''), file)
+    saveCurrentTask(true)
+    send('tasks', tasksState())
+  }
+  const taskId = currentTask.id
   try {
     await session.send(s, getApiKey(s.llmProvider), String(text || '').slice(0, 20_000), file)
     void refreshEnv()
-    return { ok: true }
+    return { ok: true, taskId }
   } catch (e) {
     const msg = (e as Error).name === 'AbortError' ? 'CANCELLED' : (e as Error).message
     log('error', 'llm', 'Chat failed', msg)
-    return { ok: false, error: msg }
+    return { ok: false, error: msg, taskId }
+  } finally {
+    // Saved after every turn, also when it failed or was stopped.
+    if (currentTask?.id === taskId) {
+      saveCurrentTask(true)
+      send('tasks', tasksState())
+    }
   }
 })
 ipcMain.handle('approval:respond', (_e, id: string, approved: boolean) => {

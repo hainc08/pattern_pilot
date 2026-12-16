@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ApprovalRequest, AppStatus, ChatItem, Lang, LogEntry, SettingsView } from '../../shared/types'
+import type { ApprovalRequest, AppStatus, ChatItem, FeedItem, Lang, LogEntry, SettingsView, TasksState, TaskSummary } from '../../shared/types'
 import { dictionaries, type Dict } from './i18n'
 import SettingsPanel from './Settings'
 
 const api = window.companion
 
-type Feed =
-  | { type: 'chat'; item: ChatItem }
-  | { type: 'approval'; req: ApprovalRequest; state: 'pending' | 'approved' | 'rejected' }
+type Feed = FeedItem
 
 export default function App() {
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [status, setStatus] = useState<AppStatus>({ mcp: 'stopped', toolCount: 0 })
   const [feed, setFeed] = useState<Feed[]>([])
   const [logs, setLogs] = useState<LogEntry[]>([])
-  const [tab, setTab] = useState<'chat' | 'settings'>('chat')
+  const [tab, setTab] = useState<'chat' | 'tasks' | 'settings'>('chat')
+  const [tasks, setTasks] = useState<TasksState>({ currentId: null, tasks: [] })
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -30,7 +29,9 @@ export default function App() {
   useEffect(() => {
     void api.getSettings().then(setSettings)
     void api.getStatus().then(setStatus)
+    void api.listTasks().then(setTasks)
     const offs = [
+      api.onTasks(setTasks),
       api.onStatus(setStatus),
       api.onLog((e) => setLogs((l) => [...l.slice(-499), e])),
       api.onChat((m) => setFeed((f) => [...f, { type: 'chat', item: m }])),
@@ -42,6 +43,14 @@ export default function App() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [feed, busy])
+
+  // Save what the panel shows into the open task (main process writes the file).
+  const taskId = tasks.currentId
+  useEffect(() => {
+    if (!taskId) return
+    const timer = setTimeout(() => void api.saveTaskFeed(taskId, feed, patternFile), 300)
+    return () => clearTimeout(timer)
+  }, [taskId, feed, patternFile])
 
   const addLocal = (role: ChatItem['role'], text: string) =>
     setFeed((f) => [...f, { type: 'chat', item: { id: `l${Date.now()}${Math.random()}`, role, text } }])
@@ -87,6 +96,31 @@ export default function App() {
   const newChat = () => {
     void api.resetChat()
     setFeed([])
+    setPatternFile(null)
+    setBaseFile(null)
+    setTab('chat')
+  }
+
+  const openTask = async (id: string) => {
+    if (busy) return addLocal('error', t.taskBusy)
+    const res = await api.openTask(id)
+    if (!res.ok || !res.task) return
+    setTasks((s) => ({ ...s, currentId: id }))
+    setFeed(res.task.feed)
+    setPatternFile(res.task.patternFile || null)
+    setBaseFile(null)
+    setTab('chat')
+  }
+
+  const deleteTask = async (task: TaskSummary) => {
+    if (!window.confirm(t.taskDeleteConfirm(task.title))) return
+    const res = await api.deleteTask(task.id)
+    if (!res.ok) return addLocal('error', t.taskBusy)
+    if (task.id === tasks.currentId) {
+      setFeed([])
+      setPatternFile(null)
+      setBaseFile(null)
+    }
   }
 
   const toggleLang = async () => {
@@ -119,6 +153,9 @@ export default function App() {
           <button className={`chip ${tab === 'chat' ? 'on' : ''}`} onClick={() => setTab('chat')}>
             {t.tabChat}
           </button>
+          <button className={`chip ${tab === 'tasks' ? 'on' : ''}`} onClick={() => setTab('tasks')}>
+            {t.tabTasks} ({tasks.tasks.length})
+          </button>
           <button className={`chip ${tab === 'settings' ? 'on' : ''}`} onClick={() => setTab('settings')}>
             {t.tabSettings}
           </button>
@@ -129,6 +166,17 @@ export default function App() {
 
       {tab === 'settings' && settings ? (
         <SettingsPanel t={t} settings={settings} onSaved={setSettings} />
+      ) : tab === 'tasks' ? (
+        <TaskList
+          state={tasks}
+          t={t}
+          lang={lang}
+          busy={busy}
+          onNew={newChat}
+          onOpen={(id) => void openTask(id)}
+          onRename={(id, title) => void api.renameTask(id, title)}
+          onDelete={(task) => void deleteTask(task)}
+        />
       ) : (
         <>
           <PatternBar
@@ -188,6 +236,98 @@ export default function App() {
 
       <LogPanel open={logOpen} onToggle={() => setLogOpen(!logOpen)} logs={logs} onClear={() => setLogs([])} t={t} />
     </div>
+  )
+}
+
+function TaskList({
+  state,
+  t,
+  lang,
+  busy,
+  onNew,
+  onOpen,
+  onRename,
+  onDelete
+}: {
+  state: TasksState
+  t: Dict
+  lang: Lang
+  busy: boolean
+  onNew: () => void
+  onOpen: (id: string) => void
+  onRename: (id: string, title: string) => void
+  onDelete: (task: TaskSummary) => void
+}) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' })
+  const save = (id: string) => {
+    if (draft.trim()) onRename(id, draft)
+    setEditing(null)
+  }
+  return (
+    <main className="feed tasks">
+      <div className="tasks-head">
+        <strong>{t.tasksTitle}</strong>
+        <button className="primary small" onClick={onNew} disabled={busy}>
+          + {t.newChat}
+        </button>
+      </div>
+      {state.tasks.length === 0 && <p className="empty">{t.tasksEmpty}</p>}
+      {state.tasks.map((task) => (
+        <div key={task.id} className={`task ${task.id === state.currentId ? 'current' : ''}`}>
+          {editing === task.id ? (
+            <input
+              autoFocus
+              value={draft}
+              maxLength={120}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') save(task.id)
+                if (e.key === 'Escape') setEditing(null)
+              }}
+            />
+          ) : (
+            <button className="task-title" onClick={() => onOpen(task.id)} disabled={busy} title={task.title}>
+              {task.title}
+            </button>
+          )}
+          <div className="task-meta muted">
+            {when(task.updatedAt)}
+            {task.id === state.currentId && <> · {t.taskCurrent}</>}
+            {task.patternFile && <> · {task.patternFile.split(/[\\/]/).pop()}</>}
+          </div>
+          <div className="task-actions">
+            {editing === task.id ? (
+              <>
+                <button className="ghost small" onClick={() => save(task.id)}>
+                  {t.taskSave}
+                </button>
+                <button className="ghost small" onClick={() => setEditing(null)}>
+                  {t.taskCancel}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="ghost small"
+                  onClick={() => {
+                    setDraft(task.title)
+                    setEditing(task.id)
+                  }}
+                >
+                  {t.taskRename}
+                </button>
+                <button className="ghost small" onClick={() => onDelete(task)} disabled={busy && task.id === state.currentId}>
+                  {t.taskDelete}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+    </main>
   )
 }
 
@@ -307,6 +447,7 @@ function Stat({ label, value, err }: { label: string; value: number | string; er
 }
 
 function ChatBubble({ item, t }: { item: ChatItem; t: Dict }) {
+  if (item.role === 'tool' && item.text === 'context-reset') return <div className="tool-line">ℹ {t.contextReset}</div>
   if (item.role === 'tool') {
     const label =
       item.text === 'ok' ? t.toolOk : item.text === 'error' ? t.toolError : item.text.startsWith('approval') ? t.toolWaiting : item.text
