@@ -87,7 +87,7 @@ try {
                 & $Python -m PyInstaller --noconfirm --clean --onedir --console --name ocp-mcp `
                     --distpath build\dist --workpath build\work --specpath build `
                     --paths . `
-                    --collect-submodules mcp --collect-submodules ocp_mcp `
+                    --copy-metadata mcp --collect-submodules ocp_mcp `
                     --collect-submodules pywinauto --collect-submodules comtypes `
                     packaging\ocp_mcp_entry.py
             }
