@@ -38,7 +38,7 @@ Website thành viên, màn hình quản trị và API cho app PatternPilot. Ch�
    - `ADMIN_EMAILS=email-của-anh`
    - `BANK_INFO`, `SUPPORT_CONTACT` (hiện trong mục Gia hạn của khách). Trong `BANK_INFO` viết `\n` để xuống dòng.
 5. **Deploy.** Lần chạy đầu tự tạo các bảng.
-6. **Tài khoản quản trị:** đăng ký trên web bằng email đã ghi trong `ADMIN_EMAILS`, bấm liên kết xác minh, rồi vào `/admin`. Nếu chưa gửi được email thì chạy lệnh `npm run create-admin -- email@... matkhau` (cần quyền SSH).
+6. **Tài khoản quản trị:** đặt `ADMIN_INIT_EMAIL` và `ADMIN_INIT_PASSWORD` trong biến môi trường. Lần chạy sau đó máy chủ tự tạo tài khoản quản trị (đã xác minh), rồi anh đăng nhập ở `/dang-nhap` và vào `/admin`.
 7. **Kiểm tra:** mở `https://patternpilot.manabihub.me/api/v1/health`. Kết quả phải là `{"ok":true,...}`. Sau đó vào `/admin/goi` để đặt giá và số lượt cho từng gói.
 
 **Lưu ý khi dùng hosting chia sẻ:** mỗi yêu cầu AI có thể mất 10–60 giây. Trước khi bán rộng, nên cho vài máy dùng cùng lúc để thử tải. Nếu bị ngắt giữa chừng hoặc chậm, chuyển sang VPS.
