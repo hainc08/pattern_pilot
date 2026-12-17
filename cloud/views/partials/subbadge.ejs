@@ -1,0 +1,6 @@
+<% if (sub.reason === 'locked') { %><span class="badge bad">Bị khóa</span>
+<% } else if (sub.reason === 'unverified') { %><span class="badge warn">Chưa xác minh email</span>
+<% } else if (sub.reason === 'expired') { %><span class="badge bad">Hết hạn</span>
+<% } else if (sub.plan && sub.plan.isTrial) { %><span class="badge brand">Dùng thử</span>
+<% } else if (sub.expiringSoon) { %><span class="badge warn">Sắp hết hạn</span>
+<% } else { %><span class="badge ok">Đang dùng</span><% } %>
