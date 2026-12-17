@@ -132,7 +132,7 @@ def test_tool_read_info_dry_run(tmp_path):
     src = tmp_path / "quan_bo.pds"
     src.write_bytes(b"test")
     out = _call("read_pattern_info", {"file": str(src)})
-    assert out["ok"] and "@EXPORT" in out["script_text"] and "/EXPORT=AAMA" in out["script_text"]
+    assert out["ok"] and "@EXPORT" in out["script_text"] and "/FORMAT=AAMA" in out["script_text"]
 
 
 def test_tool_add_motif_to_dxf(tmp_path):

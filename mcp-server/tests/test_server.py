@@ -51,7 +51,7 @@ def test_search_and_schema():
     assert out["ok"] and out["results"][0]["id"] == "@SAVE"
     sch = call("get_command_schema", {"command": "@SAVE", "app": "PDS"})
     keys = [a["key"] for a in sch["variants"][0]["args"]]
-    assert keys == ["/FILE", "/FORMAT", "/SEP"]
+    assert keys == ["/FILE", "/FORMAT", "/XML", "/SEP"]
     bad = call("get_command_schema", {"command": "@NOPE", "app": "PDS"})
     assert bad["ok"] is False
 

@@ -63,8 +63,9 @@ def unique_path(folder: Path, stem: str, ext: str) -> Path:
 
 def read_info_script(catalog: SchemaCatalog, src: Path, dxf_out: Path) -> BuiltScript:
     return build_script(catalog, "PDS", [
+        {"command": "@UNIT", "args": {"_": DXF_UNIT}},
         {"command": "@OPEN", "args": {"/FILE": str(src)}},
-        {"command": "@EXPORT", "args": {"/FILE": str(dxf_out), "/EXPORT": "AAMA", "/UNIT": DXF_UNIT}},
+        {"command": "@EXPORT", "args": {"/FILE": str(dxf_out), "/FORMAT": "AAMA"}},
     ], append_exit=True)
 
 
@@ -123,10 +124,11 @@ def plan_variant(cfg: OptitexConfig, catalog: SchemaCatalog, req: VariantRequest
 
     export_script = None
     if req.motif_shape:
-        steps = [{"command": "@OPEN", "args": {"/FILE": str(src)}}]
+        steps = [{"command": "@UNIT", "args": {"_": DXF_UNIT}},
+                 {"command": "@OPEN", "args": {"/FILE": str(src)}}]
         if req.size:
             steps.append({"command": "@SETBASESIZE", "args": {"/SIZE": req.size}})
-        steps.append({"command": "@EXPORT", "args": {"/FILE": str(source_dxf), "/EXPORT": "AAMA", "/UNIT": DXF_UNIT}})
+        steps.append({"command": "@EXPORT", "args": {"/FILE": str(source_dxf), "/FORMAT": "AAMA"}})
         export_script = build_script(catalog, "PDS", steps, append_exit=True)
 
     steps = [{"command": "@OPEN", "args": {"/FILE": str(src)}}]
