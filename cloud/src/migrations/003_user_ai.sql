@@ -1,0 +1,4 @@
+ALTER TABLE users
+  ADD COLUMN ai_base_url VARCHAR(255) NULL,
+  ADD COLUMN ai_model VARCHAR(120) NULL,
+  ADD COLUMN ai_api_key_enc TEXT NULL;

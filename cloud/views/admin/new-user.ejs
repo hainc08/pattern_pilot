@@ -20,6 +20,36 @@
     <div><label>Số tiền đã nhận (đ)</label><input type="text" name="amount_vnd" inputmode="numeric" value="<%= form.amount_vnd || '' %>" placeholder="0"></div>
   </div>
   <label>Ghi chú thanh toán</label><input type="text" name="note" value="<%= form.note || '' %>" placeholder="VD: CK Vietcombank 16/12">
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:20px 0 14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:16px">Cấu hình AI riêng (tùy chọn)</h2>
+    <div class="row" style="flex:0 0 auto;align-items:center">
+      <button type="button" class="btn ghost sm shrink" data-ai-url="" data-ai-model="">Mặc định</button>
+      <button type="button" class="btn ghost sm shrink" data-ai-url="https://generativelanguage.googleapis.com/v1beta/openai" data-ai-model="gemini-3.5-flash">Gemini</button>
+      <button type="button" class="btn ghost sm shrink" data-ai-url="https://api.openai.com/v1" data-ai-model="gpt-4o-mini">OpenAI</button>
+      <button type="button" class="btn ghost sm shrink" data-ai-url="https://openrouter.ai/api/v1" data-ai-model="google/gemini-2.5-flash">OpenRouter</button>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:6px">Để trống nếu dùng AI mặc định của hệ thống (<span class="mono"><%= effective.ai.model %></span>).</p>
+  <% if (!effective.meta.canEncrypt) { %>
+    <p class="small" style="color:var(--warn)">Chưa đặt <span class="mono">SETTINGS_MASTER_KEY</span> trong biến môi trường nên chưa gắn được khóa API riêng.</p>
+  <% } %>
+  <div class="row">
+    <div><label for="ai_base_url">Base URL riêng</label><input id="ai_base_url" type="text" name="ai_base_url" value="<%= form.ai_base_url || '' %>" placeholder="Mặc định: <%= effective.ai.baseUrl %>"></div>
+    <div><label for="ai_model">Model riêng</label><input id="ai_model" type="text" name="ai_model" value="<%= form.ai_model || '' %>" placeholder="Mặc định: <%= effective.ai.model %>"></div>
+  </div>
+  <label for="ai_api_key">Khóa API riêng (mã hóa AES-256-GCM)</label>
+  <input id="ai_api_key" type="password" name="ai_api_key" autocomplete="new-password" value="" placeholder="Để trống để dùng khóa AI mặc định hệ thống">
+
   <button class="btn" style="margin-top:16px">Tạo tài khoản</button>
 </form>
+<script>
+document.querySelectorAll('[data-ai-url]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.getElementById('ai_base_url').value = btn.getAttribute('data-ai-url') || '';
+    document.getElementById('ai_model').value = btn.getAttribute('data-ai-model') || '';
+  });
+});
+</script>
 <%- include('../partials/foot') %>

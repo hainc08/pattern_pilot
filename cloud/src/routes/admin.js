@@ -86,7 +86,8 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
           WHERE ${where} ORDER BY us.id DESC LIMIT 500`,
         params
       )
-      res.render('admin/users', { title: 'Khách hàng', rows, filter, filters: FILTERS, q })
+      const effective = await settings.getEffective()
+      res.render('admin/users', { title: 'Khách hàng', rows, filter, filters: FILTERS, q, defaultAiModel: effective.ai.model })
     })
   )
 
@@ -94,7 +95,15 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
   r.get(
     '/khach-hang/moi',
     wrap(async (req, res) => {
-      res.render('admin/new-user', { title: 'Tạo tài khoản', form: { months: '1' }, error: null, plans: await accounts.listPlans({ includeInactive: true }), trialDays: config.rules.trialDays })
+      const effective = await settings.getEffective()
+      res.render('admin/new-user', {
+        title: 'Tạo tài khoản',
+        form: { months: '1' },
+        error: null,
+        plans: await accounts.listPlans({ includeInactive: true }),
+        trialDays: config.rules.trialDays,
+        effective
+      })
     })
   )
   r.post(
@@ -102,7 +111,8 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
     wrap(async (req, res) => {
       const b = req.body
       const plans = await accounts.listPlans({ includeInactive: true })
-      const show = (error) => res.status(400).render('admin/new-user', { title: 'Tạo tài khoản', form: b, error, plans, trialDays: config.rules.trialDays })
+      const effective = await settings.getEffective()
+      const show = (error) => res.status(400).render('admin/new-user', { title: 'Tạo tài khoản', form: b, error, plans, trialDays: config.rules.trialDays, effective })
       const email = u.normalizeEmail(b.email)
       if (!u.isEmail(email)) return show('Email không hợp lệ.')
       if (await accounts.getUserByEmail(email)) return show('Email này đã có tài khoản.')
@@ -112,9 +122,16 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
       const password = generated ? u.randomPassword() : String(b.password)
       const pwErr = u.passwordProblem(password)
       if (pwErr) return show(pwErr)
+      let aiFields
+      try {
+        aiFields = settings.prepareUserAiFields(b)
+      } catch (e) {
+        if (e instanceof AppError) return show(e.message)
+        throw e
+      }
       const [ins] = await db.query(
-        `INSERT INTO users (email, password_hash, full_name, company, phone, email_verified_at, plan_code, paid_until, trial_used)
-         VALUES (?,?,?,?,?,?,?,?,1)`,
+        `INSERT INTO users (email, password_hash, full_name, company, phone, email_verified_at, plan_code, paid_until, trial_used, ai_base_url, ai_model, ai_api_key_enc)
+         VALUES (?,?,?,?,?,?,?,?,1,?,?,?)`,
         [
           email,
           await u.hashPassword(password),
@@ -123,7 +140,10 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
           String(b.phone || '').slice(0, 40),
           new Date(),
           'trial',
-          u.addDays(new Date(), config.rules.trialDays)
+          u.addDays(new Date(), config.rules.trialDays),
+          aiFields.baseUrl,
+          aiFields.model,
+          aiFields.encKey
         ]
       )
       if (!plan.is_trial) {
@@ -154,35 +174,67 @@ function createAdminRouter({ config, accounts, devices, settings, ai: aiService,
     next()
   }
 
+  async function renderUserPage(res, user, { aiForm = null, aiTestResult = null } = {}) {
+    const [payments] = await db.query(
+      'SELECT pa.*, p.name AS plan_name, a.email AS by_email FROM payments pa JOIN plans p ON p.code = pa.plan_code LEFT JOIN users a ON a.id = pa.created_by WHERE pa.user_id = ? ORDER BY pa.id DESC',
+      [user.id]
+    )
+    const [deviceHistory] = await db.query('SELECT * FROM devices WHERE user_id = ? ORDER BY id DESC LIMIT 20', [user.id])
+    const [usage] = await db.query(
+      `SELECT DATE(DATE_ADD(created_at, INTERVAL 7 HOUR)) AS day,
+              COUNT(DISTINCT COALESCE(turn_id, CONCAT('#', id))) AS turns,
+              SUM(prompt_tokens) AS pin, SUM(completion_tokens) AS pout, SUM(ok = 0) AS failed
+         FROM ai_usage WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+        GROUP BY day ORDER BY day DESC`,
+      [user.id]
+    )
+    const effective = await settings.getEffective()
+    const userAi = await settings.resolveUserAi(user)
+    res.render('admin/user', {
+      title: user.email,
+      user,
+      sub: await accounts.subscription(user),
+      device: await devices.activeDevice(user.id),
+      live: await devices.liveSession(user.id),
+      deviceHistory,
+      payments,
+      usage: usage.map((d) => ({ ...d, costUsd: calcCost(effective.ai, d.pin, d.pout) })),
+      plans: (await accounts.listPlans({ includeInactive: true })).filter((p) => !p.is_trial),
+      userAi,
+      aiForm: aiForm || { ai_base_url: userAi.rawBaseUrl, ai_model: userAi.rawModel },
+      aiTestResult
+    })
+  }
+
   r.get(
     '/khach-hang/:id',
     wrap(loadUser),
+    wrap(async (req, res) => renderUserPage(res, req.target))
+  )
+
+  r.post(
+    '/khach-hang/:id/ai',
+    ...action(async (req, user) => {
+      await settings.saveUserAi(user.id, req.body || {})
+      return req.body?.reset_user_ai ? 'Đã chuyển tài khoản về dùng AI mặc định hệ thống.' : 'Đã lưu cấu hình AI cho tài khoản.'
+    })
+  )
+
+  r.post(
+    '/khach-hang/:id/ai-test',
+    wrap(loadUser),
     wrap(async (req, res) => {
-      const user = req.target
-      const [payments] = await db.query(
-        'SELECT pa.*, p.name AS plan_name, a.email AS by_email FROM payments pa JOIN plans p ON p.code = pa.plan_code LEFT JOIN users a ON a.id = pa.created_by WHERE pa.user_id = ? ORDER BY pa.id DESC',
-        [user.id]
-      )
-      const [deviceHistory] = await db.query('SELECT * FROM devices WHERE user_id = ? ORDER BY id DESC LIMIT 20', [user.id])
-      const [usage] = await db.query(
-        `SELECT DATE(DATE_ADD(created_at, INTERVAL 7 HOUR)) AS day,
-                COUNT(DISTINCT COALESCE(turn_id, CONCAT('#', id))) AS turns,
-                SUM(prompt_tokens) AS pin, SUM(completion_tokens) AS pout, SUM(ok = 0) AS failed
-           FROM ai_usage WHERE user_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-          GROUP BY day ORDER BY day DESC`,
-        [user.id]
-      )
-      const effective = await settings.getEffective()
-      res.render('admin/user', {
-        title: user.email,
-        user,
-        sub: await accounts.subscription(user),
-        device: await devices.activeDevice(user.id),
-        live: await devices.liveSession(user.id),
-        deviceHistory,
-        payments,
-        usage: usage.map((d) => ({ ...d, costUsd: calcCost(effective.ai, d.pin, d.pout) })),
-        plans: (await accounts.listPlans({ includeInactive: true })).filter((p) => !p.is_trial)
+      const b = req.body || {}
+      const aiTestResult = await aiService.testConnection({
+        target: 'user',
+        user: req.target,
+        baseUrl: b.ai_base_url,
+        model: b.ai_model,
+        apiKey: b.ai_api_key
+      })
+      return renderUserPage(res, req.target, {
+        aiForm: { ai_base_url: String(b.ai_base_url ?? ''), ai_model: String(b.ai_model ?? '') },
+        aiTestResult
       })
     })
   )

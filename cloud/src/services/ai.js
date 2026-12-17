@@ -111,12 +111,16 @@ function createAi({ db, config, accounts, settings, fetchImpl = fetch, sleep = (
       throw new AppError('bad_request', 'Thiếu messages.', 400)
     }
 
-    const ai = await currentAi()
+    const ai = settings ? await settings.resolveUserAi(user) : await currentAi()
+    if (ai.decryptError) {
+      throw new AppError('ai_key_error', 'Khóa AI riêng của tài khoản không giải mã được. Vui lòng liên hệ quản trị.', 503)
+    }
     const targets = []
     if (ai.baseUrl && ai.model && ai.apiKey) {
       targets.push({ name: 'primary', baseUrl: ai.baseUrl, model: ai.model, apiKey: ai.apiKey, retries: ai.retries })
     }
-    if (ai.fallback && ai.fallback.configured) {
+    // When an account has its own dedicated API key, keep strict key isolation (do not bill the shared fallback key).
+    if (!ai.hasCustomKey && ai.fallback && ai.fallback.configured) {
       targets.push({
         name: 'fallback',
         baseUrl: ai.fallback.baseUrl,
@@ -126,7 +130,7 @@ function createAi({ db, config, accounts, settings, fetchImpl = fetch, sleep = (
       })
     }
     if (targets.length === 0) {
-      throw new AppError('ai_not_configured', 'Máy chủ chưa cấu hình khóa AI.', 503)
+      throw new AppError('ai_not_configured', 'Máy chủ chưa cấu hình khóa AI cho tài khoản này.', 503)
     }
 
     let lastErr = null
@@ -151,10 +155,10 @@ function createAi({ db, config, accounts, settings, fetchImpl = fetch, sleep = (
     throw lastErr
   }
 
-  async function testConnection({ target = 'primary', baseUrl, model, apiKey } = {}) {
-    const ai = await currentAi()
+  async function testConnection({ target = 'primary', user = null, baseUrl, model, apiKey } = {}) {
+    const ai = user && settings ? await settings.resolveUserAi(user) : await currentAi()
     const allowLocalHttp = config.env !== 'production'
-    const isFb = target === 'fallback'
+    const isFb = !user && target === 'fallback'
     const effBaseRaw = String(baseUrl || '').trim() || (isFb ? ai.fallback.baseUrl || ai.baseUrl : ai.baseUrl)
     const effModel = String(model || '').trim() || (isFb ? ai.fallback.model : ai.model)
     const effKey = String(apiKey || '').trim() || (isFb ? ai.fallback.apiKey : ai.apiKey)

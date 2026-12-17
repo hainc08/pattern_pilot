@@ -7,9 +7,11 @@ const { createAi } = require('../src/services/ai')
 
 function mockDb() {
   const store = new Map()
+  const users = new Map()
   const usage = []
   return {
     store,
+    users,
     usage,
     async query(sql, params = []) {
       const s = sql.trim()
@@ -23,6 +25,30 @@ function mockDb() {
       }
       if (/^DELETE FROM app_settings/i.test(s)) {
         store.delete(params[0])
+        return [{ affectedRows: 1 }]
+      }
+      if (/^UPDATE users SET ai_base_url = NULL, ai_model = NULL, ai_api_key_enc = NULL WHERE id = \?/i.test(s)) {
+        const u = users.get(params[0]) || { id: params[0] }
+        Object.assign(u, { ai_base_url: null, ai_model: null, ai_api_key_enc: null })
+        users.set(u.id, u)
+        return [{ affectedRows: 1 }]
+      }
+      if (/^UPDATE users SET ai_base_url = \?, ai_model = \?, ai_api_key_enc = NULL WHERE id = \?/i.test(s)) {
+        const u = users.get(params[2]) || { id: params[2] }
+        Object.assign(u, { ai_base_url: params[0], ai_model: params[1], ai_api_key_enc: null })
+        users.set(u.id, u)
+        return [{ affectedRows: 1 }]
+      }
+      if (/^UPDATE users SET ai_base_url = \?, ai_model = \?, ai_api_key_enc = \? WHERE id = \?/i.test(s)) {
+        const u = users.get(params[3]) || { id: params[3] }
+        Object.assign(u, { ai_base_url: params[0], ai_model: params[1], ai_api_key_enc: params[2] })
+        users.set(u.id, u)
+        return [{ affectedRows: 1 }]
+      }
+      if (/^UPDATE users SET ai_base_url = \?, ai_model = \? WHERE id = \?/i.test(s)) {
+        const u = users.get(params[2]) || { id: params[2] }
+        Object.assign(u, { ai_base_url: params[0], ai_model: params[1] })
+        users.set(u.id, u)
         return [{ affectedRows: 1 }]
       }
       if (/^SELECT 1 FROM ai_usage/i.test(s)) {
@@ -261,4 +287,92 @@ test('ai: live settings override, automatic failover to fallback, and testConnec
   assert.equal(t3.ok, true)
   assert.equal(t3.model, 'draft-model')
   assert.equal(calls.at(-1).auth, 'Bearer draft-key-99999999')
+})
+
+test('per-account AI: custom model/key routing, strict key isolation, and reset to default', async () => {
+  const db = mockDb()
+  const config = baseConfig()
+  const settings = createSettings({ db, config })
+  await settings.save(
+    {
+      ai_base_url: 'https://global.example/v1',
+      ai_model: 'global-flash',
+      ai_api_key: 'global-key-11111111',
+      ai_fallback_base_url: 'https://fallback.example/v1',
+      ai_fallback_model: 'global-backup',
+      ai_fallback_api_key: 'fallback-key-22222222'
+    },
+    1
+  )
+
+  // Assign custom OpenAI model + dedicated API key to user 42
+  db.users.set(42, { id: 42, ai_base_url: null, ai_model: null, ai_api_key_enc: null })
+  await settings.saveUserAi(42, {
+    ai_base_url: 'https://vip-openai.example/v1/',
+    ai_model: 'gpt-vip-pro',
+    ai_api_key: 'sk-vip-account-4242'
+  })
+  const vipUser = db.users.get(42)
+  assert.ok(vipUser.ai_api_key_enc && !vipUser.ai_api_key_enc.includes('sk-vip-account-4242'))
+
+  const resolved = await settings.resolveUserAi(vipUser)
+  assert.equal(resolved.hasCustom, true)
+  assert.equal(resolved.hasCustomKey, true)
+  assert.equal(resolved.baseUrl, 'https://vip-openai.example/v1')
+  assert.equal(resolved.model, 'gpt-vip-pro')
+  assert.equal(resolved.apiKey, 'sk-vip-account-4242')
+  assert.equal(resolved.keySource, 'user')
+  assert.equal(resolved.customKeyMask, 'sk-v…4242')
+
+  const calls = []
+  let failVip = false
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body)
+    calls.push({ url, auth: init.headers.authorization, model: body.model })
+    if (failVip && url.startsWith('https://vip-openai.example')) {
+      return new Response(JSON.stringify({ error: { message: 'vip quota exceeded' } }), { status: 429 })
+    }
+    return new Response(
+      JSON.stringify({
+        id: 'ok-vip',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'VIP OK' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 20, completion_tokens: 5 }
+      }),
+      { status: 200 }
+    )
+  }
+  const accounts = {
+    async subscription() {
+      return { active: true, reason: null, quota: 100, remaining: 90 }
+    }
+  }
+  const ai = createAi({ db, config, accounts, settings, fetchImpl, sleep: async () => {} })
+
+  // VIP user calls their own endpoint, model, and API key
+  const resp = await ai.chat(vipUser, { messages: [{ role: 'user', content: 'hello' }] }, 't-vip-1')
+  assert.equal(resp.choices[0].message.content, 'VIP OK')
+  assert.equal(calls.at(-1).url, 'https://vip-openai.example/v1/chat/completions')
+  assert.equal(calls.at(-1).auth, 'Bearer sk-vip-account-4242')
+  assert.equal(calls.at(-1).model, 'gpt-vip-pro')
+  assert.equal(db.usage.at(-1).model, 'gpt-vip-pro')
+
+  // Strict key isolation: if VIP's dedicated key fails, do NOT bill shared fallback key
+  failVip = true
+  calls.length = 0
+  await assert.rejects(() => ai.chat(vipUser, { messages: [{ role: 'user', content: 'hello' }] }, 't-vip-2'), /quá tải/)
+  assert.ok(calls.every((c) => c.url.startsWith('https://vip-openai.example')))
+
+  // testConnection with user uses user's saved key
+  failVip = false
+  const tUser = await ai.testConnection({ target: 'user', user: vipUser })
+  assert.equal(tUser.ok, true)
+  assert.equal(tUser.model, 'gpt-vip-pro')
+  assert.equal(tUser.reply, 'VIP OK')
+
+  // Reset user back to global default
+  await settings.saveUserAi(42, { reset_user_ai: '1' })
+  const back = await settings.resolveUserAi(db.users.get(42))
+  assert.equal(back.hasCustom, false)
+  assert.equal(back.model, 'global-flash')
+  assert.equal(back.apiKey, 'global-key-11111111')
 })

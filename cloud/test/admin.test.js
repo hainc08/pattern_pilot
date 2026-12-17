@@ -124,5 +124,20 @@ test('admin screens: extend, bonus, unbind, lock, plans, pages render', async (t
     const testRes = await admin.post('/admin/cai-dat/test-primary', { ai_base_url: 'https://api.openai.com/v1', ai_model: 'gpt-custom-1' })
     assert.equal(testRes.status, 200)
     assert.match(testRes.text, /Thành công/)
+
+    // Per-account AI assignment and test
+    const uAi = await admin.post(`/admin/khach-hang/${k.id}/ai`, {
+      ai_base_url: 'https://api.openai.com/v1',
+      ai_model: 'gpt-vip-account',
+      ai_api_key: 'sk-account-only-7777'
+    })
+    assert.equal(uAi.status, 302)
+    const [[uRow]] = await app.db.query('SELECT ai_base_url, ai_model, ai_api_key_enc FROM users WHERE id = ?', [k.id])
+    assert.equal(uRow.ai_model, 'gpt-vip-account')
+    assert.ok(uRow.ai_api_key_enc && !uRow.ai_api_key_enc.includes('sk-account-only-7777'))
+    const uPage = await admin.get(`/admin/khach-hang/${k.id}`)
+    assert.match(uPage.text, /gpt-vip-account/)
+    assert.match(uPage.text, /sk-a…7777/)
+    assert.doesNotMatch(uPage.text, /sk-account-only-7777/)
   })
 })

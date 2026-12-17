@@ -13,13 +13,21 @@
 <div class="card tablecard">
   <% if (!rows.length) { %><p class="muted" style="padding:10px">Không có khách nào.</p><% } else { %>
   <table>
-    <tr><th>Khách</th><th>Gói</th><th>Hạn sử dụng</th><th>Máy</th><th>Trạng thái</th><th>Đăng ký</th></tr>
+    <tr><th>Khách</th><th>Gói</th><th>AI</th><th>Hạn sử dụng</th><th>Máy</th><th>Trạng thái</th><th>Đăng ký</th></tr>
     <% rows.forEach(function (x) {
       const expired = !x.paid_until || new Date(x.paid_until) <= new Date();
     %>
       <tr>
         <td><a href="/admin/khach-hang/<%= x.id %>"><b><%= x.email %></b></a><div class="small muted"><%= [x.full_name, x.company, x.phone].filter(Boolean).join(' · ') %></div></td>
         <td><%= x.plan_name %></td>
+        <td class="small">
+          <% if (x.ai_model || x.ai_base_url || x.ai_api_key_enc) { %>
+            <span class="badge brand">Riêng</span> <span class="mono"><%= x.ai_model || defaultAiModel %></span>
+            <% if (x.ai_api_key_enc) { %><div class="muted">Key riêng</div><% } %>
+          <% } else { %>
+            <span class="muted">Mặc định</span>
+          <% } %>
+        </td>
         <td><%= u.fmtDate(x.paid_until) %></td>
         <td class="small"><%= x.device_name || '—' %></td>
         <td>

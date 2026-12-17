@@ -47,6 +47,87 @@
   </div>
 </div>
 
+<div class="card" id="ai">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <h2 style="margin:0">
+      Cấu hình AI cho tài khoản này
+      <% if (userAi.hasCustom) { %>
+        <span class="badge brand">Cấu hình riêng</span>
+      <% } else { %>
+        <span class="badge">Mặc định hệ thống</span>
+      <% } %>
+    </h2>
+    <div class="row" style="flex:0 0 auto;align-items:center">
+      <span class="small muted shrink">Điền nhanh:</span>
+      <button type="button" class="btn ghost sm shrink" data-user-ai-url="https://generativelanguage.googleapis.com/v1beta/openai" data-user-ai-model="gemini-3.5-flash">Gemini</button>
+      <button type="button" class="btn ghost sm shrink" data-user-ai-url="https://api.openai.com/v1" data-user-ai-model="gpt-4o-mini">OpenAI</button>
+      <button type="button" class="btn ghost sm shrink" data-user-ai-url="https://openrouter.ai/api/v1" data-user-ai-model="google/gemini-2.5-flash">OpenRouter</button>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:6px">
+    Đang áp dụng: <span class="mono"><%= userAi.model %></span> ·
+    <% if (userAi.keySource === 'user') { %>
+      <span class="badge ok">Khóa riêng · <span class="mono"><%= userAi.customKeyMask || 'lỗi giải mã' %></span></span>
+    <% } else if (userAi.keySource === 'db' || userAi.keySource === 'env') { %>
+      Khóa chung hệ thống (<span class="mono"><%= userAi.keyMask %></span>)
+    <% } else { %>
+      <span class="badge bad">Chưa có khóa AI</span>
+    <% } %>
+  </p>
+
+  <% if (!userAi.canEncrypt) { %>
+    <div class="alert warn">Chưa đặt <span class="mono">SETTINGS_MASTER_KEY</span> trong biến môi trường nên chỉ đổi được Base URL / Model, chưa gắn được khóa API riêng.</div>
+  <% } %>
+  <% if (userAi.decryptError) { %>
+    <div class="alert error">Không giải mã được khóa API riêng đã lưu (có thể <span class="mono">SETTINGS_MASTER_KEY</span> đã đổi). Hãy nhập khóa mới hoặc xóa khóa riêng.</div>
+  <% } %>
+  <% if (aiTestResult) { %>
+    <div class="alert <%= aiTestResult.ok ? 'ok' : 'error' %>">
+      <b>Thử kết nối AI cho <%= user.email %>:</b>
+      <% if (aiTestResult.ok) { %>
+        Thành công (<%= aiTestResult.latencyMs %> ms) · Model <span class="mono"><%= aiTestResult.model %></span> · Phản hồi: <span class="mono"><%= aiTestResult.reply %></span>
+      <% } else { %>
+        Thất bại<%= aiTestResult.latencyMs ? ' (' + aiTestResult.latencyMs + ' ms)' : '' %> · <%= aiTestResult.error %>
+      <% } %>
+    </div>
+  <% } %>
+
+  <form method="post" action="/admin/khach-hang/<%= user.id %>/ai">
+    <%- include('../partials/csrf') %>
+    <div class="grid g2">
+      <div>
+        <label for="user_ai_base_url">Base URL riêng (để trống = dùng mặc định hệ thống)</label>
+        <input id="user_ai_base_url" type="text" name="ai_base_url" value="<%= aiForm.ai_base_url %>" placeholder="Mặc định: <%= userAi.global.baseUrl %>">
+      </div>
+      <div>
+        <label for="user_ai_model">Model riêng (để trống = dùng mặc định hệ thống)</label>
+        <input id="user_ai_model" type="text" name="ai_model" value="<%= aiForm.ai_model %>" placeholder="Mặc định: <%= userAi.global.model %>">
+      </div>
+    </div>
+    <label for="user_ai_api_key">Khóa API riêng (mã hóa AES-256-GCM)</label>
+    <input id="user_ai_api_key" type="password" name="ai_api_key" autocomplete="new-password" value="" placeholder="<%= userAi.hasCustomKey ? 'Nhập khóa mới để thay thế (để trống = giữ khóa riêng hiện tại)' : 'Nhập khóa API riêng cho tài khoản này (để trống = dùng khóa chung hệ thống)' %>">
+    <% if (userAi.hasCustomKey) { %>
+      <label class="check small muted" style="margin-top:6px"><input type="checkbox" name="clear_ai_api_key" value="1"> <span>Xóa khóa API riêng (quay về dùng khóa chung hệ thống)</span></label>
+    <% } %>
+    <p class="small muted" style="margin-top:6px">Khi gắn khóa API riêng cho tài khoản, mọi lượt gọi của tài khoản này chỉ dùng đúng khóa riêng (không tự chuyển sang khóa dự phòng chung).</p>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button type="submit" class="btn">Lưu cấu hình AI</button>
+      <button type="submit" class="btn ghost" formaction="/admin/khach-hang/<%= user.id %>/ai-test">Thử kết nối AI</button>
+      <% if (userAi.hasCustom) { %>
+        <button type="submit" class="btn danger" name="reset_user_ai" value="1" onclick="return confirm('Xóa cấu hình AI riêng và quay về dùng AI mặc định hệ thống?')">Về mặc định hệ thống</button>
+      <% } %>
+    </div>
+  </form>
+</div>
+<script>
+document.querySelectorAll('[data-user-ai-url]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.getElementById('user_ai_base_url').value = btn.getAttribute('data-user-ai-url') || '';
+    document.getElementById('user_ai_model').value = btn.getAttribute('data-user-ai-model') || '';
+  });
+});
+</script>
+
 <div class="grid g2">
   <div class="card">
     <h2>Gia hạn</h2>

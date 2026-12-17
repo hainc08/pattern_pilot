@@ -213,7 +213,81 @@ function createSettings({ db, config, now = () => Date.now() }) {
     return getEffective()
   }
 
-  return { getEffective, save, invalidate, normalizeBaseUrl }
+  async function resolveUserAi(user) {
+    const effective = await getEffective()
+    const g = effective.ai
+    const rawBaseUrl = String(user?.ai_base_url || '').trim().replace(/\/+$/, '')
+    const rawModel = String(user?.ai_model || '').trim()
+    const hasCustomKey = Boolean(user?.ai_api_key_enc)
+    let customKey = ''
+    let decryptError = false
+    if (hasCustomKey) {
+      if (!canEncrypt) {
+        decryptError = true
+      } else {
+        try {
+          customKey = decryptSecret(user.ai_api_key_enc, masterKey)
+        } catch {
+          decryptError = true
+        }
+      }
+    }
+    const baseUrl = rawBaseUrl || g.baseUrl
+    const model = rawModel || g.model
+    const apiKey = hasCustomKey ? customKey : g.apiKey
+    const keySource = hasCustomKey ? 'user' : effective.meta.primaryKeySource
+    return {
+      baseUrl,
+      model,
+      apiKey,
+      hasCustom: Boolean(rawBaseUrl || rawModel || hasCustomKey),
+      hasCustomKey,
+      rawBaseUrl,
+      rawModel,
+      keySource,
+      keyMask: maskSecret(apiKey),
+      customKeyMask: maskSecret(customKey),
+      decryptError,
+      timeoutMs: g.timeoutMs,
+      retries: g.retries,
+      retryBaseMs: g.retryBaseMs,
+      fallback: g.fallback,
+      global: g,
+      canEncrypt
+    }
+  }
+
+  function prepareUserAiFields(input) {
+    const baseUrl = normalizeBaseUrl(input.ai_base_url, { allowEmpty: true, allowLocalHttp }) || null
+    const model = String(input.ai_model || '').trim().slice(0, 120) || null
+    const newKey = String(input.ai_api_key || '').trim()
+    const clearKey = Boolean(input.clear_ai_api_key)
+    if (newKey && !canEncrypt) {
+      throw new AppError(
+        'no_master_key',
+        'Máy chủ chưa cấu hình SETTINGS_MASTER_KEY (tối thiểu 16 ký tự) trong biến môi trường nên chưa thể lưu khóa API riêng cho tài khoản.'
+      )
+    }
+    const encKey = newKey ? encryptSecret(newKey, masterKey) : null
+    return { baseUrl, model, encKey, hasNewKey: Boolean(newKey), clearKey }
+  }
+
+  async function saveUserAi(userId, input) {
+    if (input.reset_user_ai) {
+      await db.query('UPDATE users SET ai_base_url = NULL, ai_model = NULL, ai_api_key_enc = NULL WHERE id = ?', [userId])
+      return
+    }
+    const f = prepareUserAiFields(input)
+    if (f.clearKey) {
+      await db.query('UPDATE users SET ai_base_url = ?, ai_model = ?, ai_api_key_enc = NULL WHERE id = ?', [f.baseUrl, f.model, userId])
+    } else if (f.hasNewKey) {
+      await db.query('UPDATE users SET ai_base_url = ?, ai_model = ?, ai_api_key_enc = ? WHERE id = ?', [f.baseUrl, f.model, f.encKey, userId])
+    } else {
+      await db.query('UPDATE users SET ai_base_url = ?, ai_model = ? WHERE id = ?', [f.baseUrl, f.model, userId])
+    }
+  }
+
+  return { getEffective, save, invalidate, normalizeBaseUrl, resolveUserAi, prepareUserAiFields, saveUserAi }
 }
 
 module.exports = { createSettings, normalizeBaseUrl }
