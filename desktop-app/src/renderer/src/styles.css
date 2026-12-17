@@ -740,3 +740,10 @@ html.mica .approval-actions { background: var(--card-2); }
 .md th { font-weight: 600; color: var(--text-2); background: var(--card-2); }
 .md tr:last-child td { border-bottom: 0; }
 .md .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Windows check fixes: the refresh/reconnect buttons stay in the top-right
+   corner instead of wrapping onto a line of their own in the narrow panel,
+   and text boxes show only the Fluent accent underline when focused. */
+.status { position: relative; padding-right: 76px; }
+.status-buttons { position: absolute; top: 3px; right: 4px; margin-left: 0; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
