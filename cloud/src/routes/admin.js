@@ -13,12 +13,12 @@ const FILTERS = {
   locked: { label: 'Bị khóa', where: `us.status = 'locked'` }
 }
 
-function createAdminRouter({ config, accounts, devices, kit, db }) {
+function createAdminRouter({ config, accounts, devices, settings, ai: aiService, kit, db }) {
   const r = express.Router()
   r.use(kit.requireAdmin)
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
-  const cost = (inTok, outTok) =>
-    (Number(inTok) * config.ai.priceInputPerMillionUsd + Number(outTok) * config.ai.priceOutputPerMillionUsd) / 1e6
+  const calcCost = (aiCfg, inTok, outTok) =>
+    (Number(inTok) * aiCfg.priceInputPerMillionUsd + Number(outTok) * aiCfg.priceOutputPerMillionUsd) / 1e6
   r.use((req, res, next) => {
     res.locals.admin = true
     next()
@@ -52,15 +52,17 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
       const [recent] = await db.query(
         'SELECT id, email, company, created_at, email_verified_at FROM users ORDER BY id DESC LIMIT 8'
       )
+      const effective = await settings.getEffective()
       res.render('admin/dashboard', {
         title: 'Tổng quan',
         counts,
-        ai: { ...ai, costUsd: cost(ai.pin, ai.pout) },
+        ai: { ...ai, costUsd: calcCost(effective.ai, ai.pin, ai.pout) },
         money,
         expiring,
         recent,
-        aiModel: config.ai.model,
-        aiConfigured: !!config.ai.apiKey
+        aiModel: effective.ai.model,
+        aiConfigured: !!effective.ai.apiKey,
+        aiFallbackModel: effective.ai.fallback.configured ? effective.ai.fallback.model : null
       })
     })
   )
@@ -170,6 +172,7 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
           GROUP BY day ORDER BY day DESC`,
         [user.id]
       )
+      const effective = await settings.getEffective()
       res.render('admin/user', {
         title: user.email,
         user,
@@ -178,7 +181,7 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
         live: await devices.liveSession(user.id),
         deviceHistory,
         payments,
-        usage: usage.map((d) => ({ ...d, costUsd: cost(d.pin, d.pout) })),
+        usage: usage.map((d) => ({ ...d, costUsd: calcCost(effective.ai, d.pin, d.pout) })),
         plans: (await accounts.listPlans({ includeInactive: true })).filter((p) => !p.is_trial)
       })
     })
@@ -395,14 +398,96 @@ function createAdminRouter({ config, accounts, devices, kit, db }) {
           WHERE a.created_at >= ? AND a.ok = 1 GROUP BY us.id ORDER BY SUM(a.prompt_tokens) + SUM(a.completion_tokens) DESC LIMIT 50`,
         [monthStart]
       )
+      const effective = await settings.getEffective()
       res.render('admin/usage', {
         title: 'Mức dùng AI',
-        days: days.map((d) => ({ ...d, costUsd: cost(d.pin, d.pout) })),
-        top: top.map((t) => ({ ...t, costUsd: cost(t.pin, t.pout) })),
-        priced: config.ai.priceInputPerMillionUsd > 0 || config.ai.priceOutputPerMillionUsd > 0
+        days: days.map((d) => ({ ...d, costUsd: calcCost(effective.ai, d.pin, d.pout) })),
+        top: top.map((t) => ({ ...t, costUsd: calcCost(effective.ai, t.pin, t.pout) })),
+        priced: effective.ai.priceInputPerMillionUsd > 0 || effective.ai.priceOutputPerMillionUsd > 0
       })
     })
   )
+
+  function settingsFormFrom(effective, body) {
+    if (body) {
+      return {
+        ai_base_url: String(body.ai_base_url ?? ''),
+        ai_model: String(body.ai_model ?? ''),
+        ai_price_in: String(body.ai_price_in ?? '0'),
+        ai_price_out: String(body.ai_price_out ?? '0'),
+        ai_fallback_base_url: String(body.ai_fallback_base_url ?? ''),
+        ai_fallback_model: String(body.ai_fallback_model ?? ''),
+        bank_info: String(body.bank_info ?? ''),
+        support_contact: String(body.support_contact ?? '')
+      }
+    }
+    return {
+      ai_base_url: effective.ai.baseUrl,
+      ai_model: effective.ai.model,
+      ai_price_in: String(effective.ai.priceInputPerMillionUsd),
+      ai_price_out: String(effective.ai.priceOutputPerMillionUsd),
+      ai_fallback_base_url: effective.ai.fallback.rawBaseUrl,
+      ai_fallback_model: effective.ai.fallback.model,
+      bank_info: effective.bankInfo,
+      support_contact: effective.supportContact
+    }
+  }
+
+  r.get(
+    '/cai-dat',
+    wrap(async (req, res) => {
+      const effective = await settings.getEffective()
+      res.render('admin/settings', {
+        title: 'Cài đặt',
+        effective,
+        form: settingsFormFrom(effective),
+        error: null,
+        testResult: null
+      })
+    })
+  )
+
+  r.post(
+    '/cai-dat',
+    wrap(async (req, res) => {
+      try {
+        await settings.save(req.body, req.user.id)
+        kit.flash(res, 'ok', 'Đã lưu cài đặt AI và hệ thống.')
+        return res.redirect('/admin/cai-dat')
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e
+        const effective = await settings.getEffective()
+        return res.status(400).render('admin/settings', {
+          title: 'Cài đặt',
+          effective,
+          form: settingsFormFrom(effective, req.body),
+          error: e.message,
+          testResult: null
+        })
+      }
+    })
+  )
+
+  async function handleTest(target, req, res) {
+    const b = req.body || {}
+    const effective = await settings.getEffective()
+    const testResult = await aiService.testConnection({
+      target,
+      baseUrl: target === 'fallback' ? b.ai_fallback_base_url || b.ai_base_url : b.ai_base_url,
+      model: target === 'fallback' ? b.ai_fallback_model : b.ai_model,
+      apiKey: target === 'fallback' ? b.ai_fallback_api_key : b.ai_api_key
+    })
+    return res.render('admin/settings', {
+      title: 'Cài đặt',
+      effective,
+      form: settingsFormFrom(effective, b),
+      error: null,
+      testResult
+    })
+  }
+
+  r.post('/cai-dat/test-primary', wrap((req, res) => handleTest('primary', req, res)))
+  r.post('/cai-dat/test-fallback', wrap((req, res) => handleTest('fallback', req, res)))
 
   return r
 }

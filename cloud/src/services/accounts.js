@@ -1,13 +1,6 @@
 'use strict'
 const u = require('../lib/util')
-
-class AppError extends Error {
-  constructor(code, message, status = 400) {
-    super(message)
-    this.code = code
-    this.status = status
-  }
-}
+const { AppError } = require('../lib/errors')
 
 function createAccounts({ db, config, mailer }) {
   const rules = config.rules
@@ -36,7 +29,7 @@ function createAccounts({ db, config, mailer }) {
     if (!u.isEmail(email)) throw new AppError('bad_email', 'Email không hợp lệ.')
     const pwErr = u.passwordProblem(password)
     if (pwErr) throw new AppError('bad_password', pwErr)
-    if (await getUserByEmail(email)) throw new AppError('email_taken', 'Email này đã được đăng ký. Anh/chị hãy đăng nhập hoặc dùng "Quên mật khẩu".')
+    if (await getUserByEmail(email)) throw new AppError('email_taken', 'Email này đã được đăng ký. Anh/chị hãy đăng nhập hoặc liên hệ hỗ trợ nếu cần cấp lại mật khẩu.')
     const role = config.adminEmails.includes(email) ? 'admin' : 'user'
     const hash = await u.hashPassword(password)
     const [res] = await db.query(
@@ -103,27 +96,6 @@ function createAccounts({ db, config, mailer }) {
     if (user.status === 'locked') throw new AppError('locked', 'Tài khoản đang bị khóa. Vui lòng liên hệ hỗ trợ.', 403)
     if (!user.email_verified_at) throw new AppError('unverified', 'Email chưa được xác minh. Anh/chị kiểm tra hộp thư (cả mục Spam).', 403)
     return user
-  }
-
-  async function requestPasswordReset(email) {
-    const user = await getUserByEmail(email)
-    if (!user) return // do not reveal whether the email exists
-    const token = await createEmailToken(user.id, 'reset', 2)
-    const link = `${config.appUrl}/dat-lai-mat-khau?token=${encodeURIComponent(token)}`
-    await mailer.send({
-      to: user.email,
-      subject: `${config.appName}: đặt lại mật khẩu`,
-      text: `Bấm vào liên kết sau để đặt mật khẩu mới (hiệu lực 2 giờ):\n${link}\n\nNếu anh/chị không yêu cầu, hãy bỏ qua email này.`
-    })
-  }
-
-  async function resetPassword(token, password) {
-    const pwErr = u.passwordProblem(password)
-    if (pwErr) throw new AppError('bad_password', pwErr)
-    const userId = await useEmailToken(token, 'reset')
-    if (!userId) throw new AppError('bad_token', 'Liên kết đặt lại mật khẩu không đúng hoặc đã hết hạn.')
-    await setPassword(userId, password)
-    return getUser(userId)
   }
 
   async function setPassword(userId, password) {
@@ -206,8 +178,6 @@ function createAccounts({ db, config, mailer }) {
     sendVerifyEmail,
     verifyEmail,
     checkPassword,
-    requestPasswordReset,
-    resetPassword,
     setPassword,
     subscription,
     usedThisPeriod,

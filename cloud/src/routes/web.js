@@ -4,7 +4,7 @@ const { AppError } = require('../services/accounts')
 const { createLimiter } = require('../lib/ratelimit')
 const { safeNext } = require('./webkit')
 
-function createWebRouter({ config, accounts, devices, kit, db }) {
+function createWebRouter({ config, accounts, devices, settings, kit, db }) {
   const r = express.Router()
   const formLimiter = createLimiter({ max: 10, windowMs: 15 * 60000 })
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
@@ -96,33 +96,6 @@ function createWebRouter({ config, accounts, devices, kit, db }) {
     })
   )
 
-  // ---------- Password reset
-  r.get('/quen-mat-khau', (req, res) => res.render('forgot', { title: 'Quên mật khẩu' }))
-  r.post(
-    '/quen-mat-khau',
-    wrap(async (req, res) => {
-      if (!limited(req, 'forgot')) await accounts.requestPasswordReset(req.body.email)
-      res.render('message', { title: 'Kiểm tra hộp thư', text: 'Nếu email này đã đăng ký, chúng tôi vừa gửi liên kết đặt lại mật khẩu (hiệu lực 2 giờ).' })
-    })
-  )
-  r.get('/dat-lai-mat-khau', (req, res) => res.render('reset', { title: 'Đặt mật khẩu mới', token: String(req.query.token || ''), error: null }))
-  r.post(
-    '/dat-lai-mat-khau',
-    wrap(async (req, res) => {
-      const token = String(req.body.token || '')
-      const show = (error) => res.status(400).render('reset', { title: 'Đặt mật khẩu mới', token, error })
-      if (req.body.password !== req.body.password2) return show('Hai lần nhập mật khẩu không khớp.')
-      try {
-        await accounts.resetPassword(token, req.body.password)
-        kit.flash(res, 'ok', 'Đã đổi mật khẩu. Anh/chị đăng nhập lại bằng mật khẩu mới (kể cả trong app).')
-        res.redirect('/dang-nhap')
-      } catch (e) {
-        if (e instanceof AppError) return show(e.message)
-        throw e
-      }
-    })
-  )
-
   // ---------- Account
   r.get(
     '/tai-khoan',
@@ -130,6 +103,7 @@ function createWebRouter({ config, accounts, devices, kit, db }) {
     wrap(async (req, res) => {
       const user = req.user
       const [payments] = await db.query('SELECT pa.*, p.name AS plan_name FROM payments pa JOIN plans p ON p.code = pa.plan_code WHERE pa.user_id = ? ORDER BY pa.id DESC LIMIT 20', [user.id])
+      const effective = settings ? await settings.getEffective() : { bankInfo: config.bankInfo, supportContact: config.supportContact }
       res.render('account', {
         title: 'Tài khoản',
         sub: await accounts.subscription(user),
@@ -138,8 +112,8 @@ function createWebRouter({ config, accounts, devices, kit, db }) {
         unbindBlockedUntil: await devices.selfUnbindBlockedUntil(user.id),
         plans: (await accounts.listPlans()).filter((p) => !p.is_trial),
         payments,
-        bankInfo: config.bankInfo,
-        supportContact: config.supportContact,
+        bankInfo: effective.bankInfo,
+        supportContact: effective.supportContact,
         selfUnbindDays: config.rules.selfUnbindDays
       })
     })

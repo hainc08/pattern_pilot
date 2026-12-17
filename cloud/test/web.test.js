@@ -3,7 +3,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { startApp, browser, registerVerified } = require('./helpers')
 
-test('website: register, verify, account page, password reset, CSRF', async (t) => {
+test('website: register, verify, account page, CSRF (password reset disabled)', async (t) => {
   const app = await startApp()
   t.after(() => app.close())
 
@@ -63,17 +63,12 @@ test('website: register, verify, account page, password reset, CSRF', async (t) 
     assert.equal(l.location, '/tai-khoan')
   })
 
-  await t.test('password reset by email', async () => {
+  await t.test('password reset routes are disabled', async () => {
     const b = browser(app.base)
-    await b.post('/quen-mat-khau', { email: 'khach@x.vn' })
-    const link = /\/dat-lai-mat-khau\?token=(\S+)/.exec(app.mailer.sent.at(-1).text)
-    const r = await b.post('/dat-lai-mat-khau', { token: decodeURIComponent(link[1]), password: 'matkhaumoi1', password2: 'matkhaumoi1' })
-    assert.equal(r.status, 302)
-    assert.equal((await b.post('/dang-nhap', { email: 'khach@x.vn', password: 'matkhau123' })).status, 400)
-    assert.equal((await b.post('/dang-nhap', { email: 'khach@x.vn', password: 'matkhaumoi1' })).status, 302)
-    // unknown email gives the same answer
-    const u = await b.post('/quen-mat-khau', { email: 'khongco@x.vn' })
-    assert.equal(u.status, 200)
+    assert.equal((await b.get('/quen-mat-khau')).status, 404)
+    assert.equal((await b.get('/dat-lai-mat-khau')).status, 404)
+    const loginPage = await b.get('/dang-nhap')
+    assert.doesNotMatch(loginPage.text, /quen-mat-khau/)
   })
 
   await t.test('non-admins do not see the admin screens', async () => {

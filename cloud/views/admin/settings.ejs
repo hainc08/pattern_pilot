@@ -1,0 +1,154 @@
+<%- include('../partials/head') %>
+<h1>Cài đặt AI &amp; Hệ thống</h1>
+<p class="muted">Quản lý cấu hình AI tập trung trên máy chủ. Thay đổi có hiệu lực ngay với mọi app khách mà không cần sửa <span class="mono">.env</span> hay cài lại app.</p>
+
+<% if (!effective.meta.canEncrypt) { %>
+  <div class="alert warn">
+    Máy chủ chưa đặt biến môi trường <span class="mono">SETTINGS_MASTER_KEY</span> (tối thiểu 16 ký tự). Anh/chị vẫn sửa được Base URL, Model, đơn giá và thông tin chuyển khoản, nhưng cần đặt <span class="mono">SETTINGS_MASTER_KEY</span> trong Hostinger / <span class="mono">.env</span> để lưu khóa API mã hóa trong cơ sở dữ liệu.
+  </div>
+<% } %>
+
+<% if (effective.meta.primaryKeyDecryptError || effective.meta.fallbackKeyDecryptError) { %>
+  <div class="alert error">
+    Không giải mã được khóa API đã lưu trong DB (có thể <span class="mono">SETTINGS_MASTER_KEY</span> đã đổi). Hãy nhập lại khóa mới hoặc tích xóa khóa DB.
+  </div>
+<% } %>
+
+<% if (testResult) { %>
+  <div class="alert <%= testResult.ok ? 'ok' : 'error' %>">
+    <b>Thử kết nối AI <%= testResult.target === 'fallback' ? 'dự phòng' : 'chính' %>:</b>
+    <% if (testResult.ok) { %>
+      Thành công (<%= testResult.latencyMs %> ms) · Model <span class="mono"><%= testResult.model %></span> · Phản hồi: <span class="mono"><%= testResult.reply %></span>
+    <% } else { %>
+      Thất bại<%= testResult.latencyMs ? ' (' + testResult.latencyMs + ' ms)' : '' %> · <%= testResult.error %>
+    <% } %>
+  </div>
+<% } %>
+
+<% if (error) { %><div class="alert error"><%= error %></div><% } %>
+
+<form method="post" action="/admin/cai-dat">
+  <%- include('../partials/csrf') %>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">1. AI chính (Primary)</h2>
+      <div class="row" style="flex:0 0 auto;align-items:center">
+        <span class="small muted shrink">Điền nhanh:</span>
+        <button type="button" class="btn ghost sm shrink" data-preset-url="https://generativelanguage.googleapis.com/v1beta/openai" data-preset-model="gemini-3.5-flash">Gemini</button>
+        <button type="button" class="btn ghost sm shrink" data-preset-url="https://api.openai.com/v1" data-preset-model="gpt-4o-mini">OpenAI</button>
+        <button type="button" class="btn ghost sm shrink" data-preset-url="https://openrouter.ai/api/v1" data-preset-model="google/gemini-2.5-flash">OpenRouter</button>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:8px">
+      <div>
+        <label for="ai_base_url">Base URL (OpenAI-compatible)</label>
+        <input id="ai_base_url" type="text" name="ai_base_url" required value="<%= form.ai_base_url %>" placeholder="https://generativelanguage.googleapis.com/v1beta/openai">
+      </div>
+      <div>
+        <label for="ai_model">Model chính</label>
+        <input id="ai_model" type="text" name="ai_model" required value="<%= form.ai_model %>" placeholder="gemini-3.5-flash">
+      </div>
+    </div>
+
+    <label for="ai_api_key">
+      Khóa API chính
+      <% if (effective.meta.primaryKeySource === 'db') { %>
+        <span class="badge ok">Đã lưu mã hóa DB · <span class="mono"><%= effective.meta.primaryKeyMask %></span></span>
+      <% } else if (effective.meta.primaryKeySource === 'env') { %>
+        <span class="badge brand">Đang dùng .env · <span class="mono"><%= effective.meta.primaryKeyMask %></span></span>
+      <% } else { %>
+        <span class="badge bad">Chưa có khóa</span>
+      <% } %>
+    </label>
+    <input id="ai_api_key" type="password" name="ai_api_key" autocomplete="new-password" placeholder="Nhập khóa mới để cập nhật (để trống = giữ nguyên khóa đang dùng)" value="">
+    <% if (effective.meta.primaryKeySource === 'db') { %>
+      <label class="check small muted" style="margin-top:6px"><input type="checkbox" name="clear_ai_api_key" value="1"> <span>Xóa khóa chính đã lưu trong DB (quay về dùng biến môi trường <span class="mono">AI_API_KEY</span> nếu có)</span></label>
+    <% } %>
+
+    <div class="grid g2" style="margin-top:6px">
+      <div>
+        <label for="ai_price_in">Giá input (USD / 1 triệu token)</label>
+        <input id="ai_price_in" type="text" name="ai_price_in" inputmode="decimal" value="<%= form.ai_price_in %>">
+      </div>
+      <div>
+        <label for="ai_price_out">Giá output (USD / 1 triệu token)</label>
+        <input id="ai_price_out" type="text" name="ai_price_out" inputmode="decimal" value="<%= form.ai_price_out %>">
+      </div>
+    </div>
+    <p class="small muted" style="margin-top:6px">Đơn giá chỉ dùng để ước tính chi phí AI trên trang Tổng quan và Mức dùng AI.</p>
+
+    <div style="margin-top:14px">
+      <button type="submit" class="btn ghost sm" formaction="/admin/cai-dat/test-primary">Thử kết nối AI chính</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <h2 style="margin:0">2. AI dự phòng (Fallback — tùy chọn)</h2>
+      <% if (effective.ai.fallback.configured) { %>
+        <span class="badge ok">Đang bật dự phòng</span>
+      <% } else { %>
+        <span class="badge">Chưa bật</span>
+      <% } %>
+    </div>
+    <p class="small muted" style="margin-top:6px">Khi AI chính trả lỗi <span class="mono">429</span> / <span class="mono">5xx</span> hoặc mất kết nối, máy chủ tự chuyển sang AI dự phòng để khách không bị gián đoạn.</p>
+
+    <div class="grid g2">
+      <div>
+        <label for="ai_fallback_base_url">Base URL dự phòng (để trống = dùng chung Base URL chính)</label>
+        <input id="ai_fallback_base_url" type="text" name="ai_fallback_base_url" value="<%= form.ai_fallback_base_url %>" placeholder="https://api.openai.com/v1">
+      </div>
+      <div>
+        <label for="ai_fallback_model">Model dự phòng</label>
+        <input id="ai_fallback_model" type="text" name="ai_fallback_model" value="<%= form.ai_fallback_model %>" placeholder="vd: gemini-3.5-flash-lite hoặc gpt-4o-mini">
+      </div>
+    </div>
+
+    <label for="ai_fallback_api_key">
+      Khóa API dự phòng
+      <% if (effective.meta.fallbackKeySource === 'db') { %>
+        <span class="badge ok">Đã lưu mã hóa DB · <span class="mono"><%= effective.meta.fallbackKeyMask %></span></span>
+      <% } else if (effective.meta.fallbackKeySource === 'env') { %>
+        <span class="badge brand">Đang dùng .env · <span class="mono"><%= effective.meta.fallbackKeyMask %></span></span>
+      <% } else { %>
+        <span class="badge">Chưa có khóa</span>
+      <% } %>
+    </label>
+    <input id="ai_fallback_api_key" type="password" name="ai_fallback_api_key" autocomplete="new-password" placeholder="Nhập khóa dự phòng mới (để trống = giữ nguyên)" value="">
+    <% if (effective.meta.fallbackKeySource === 'db') { %>
+      <label class="check small muted" style="margin-top:6px"><input type="checkbox" name="clear_ai_fallback_api_key" value="1"> <span>Xóa khóa dự phòng đã lưu trong DB</span></label>
+    <% } %>
+
+    <div style="margin-top:14px">
+      <button type="submit" class="btn ghost sm" formaction="/admin/cai-dat/test-fallback">Thử kết nối AI dự phòng</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Thông tin gia hạn &amp; hỗ trợ</h2>
+    <p class="small muted">Hiển thị trong mục <b>Gia hạn</b> trên trang Tài khoản của khách.</p>
+    <label for="bank_info">Thông tin chuyển khoản</label>
+    <textarea id="bank_info" name="bank_info" placeholder="Ngân hàng: ...&#10;Số tài khoản: ...&#10;Chủ tài khoản: ..."><%= form.bank_info %></textarea>
+    <label for="support_contact">Liên hệ hỗ trợ</label>
+    <input id="support_contact" type="text" name="support_contact" value="<%= form.support_contact %>" placeholder="Zalo 09xx xxx xxx">
+  </div>
+
+  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <button type="submit" class="btn">Lưu cài đặt</button>
+    <% if (effective.meta.updatedAt) { %>
+      <span class="small muted">Cập nhật lần cuối: <%= u.fmtDateTime(effective.meta.updatedAt) %></span>
+    <% } %>
+  </div>
+</form>
+
+<script>
+document.querySelectorAll('[data-preset-url]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.getElementById('ai_base_url').value = btn.getAttribute('data-preset-url') || '';
+    document.getElementById('ai_model').value = btn.getAttribute('data-preset-model') || '';
+  });
+});
+</script>
+<%- include('../partials/foot') %>

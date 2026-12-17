@@ -26,6 +26,7 @@ async function startApp({ overrides = {}, fakeAi } = {}) {
     db: dbCfg,
     mail: { transport: 'silent' },
     adminEmails: ['admin@test.vn'],
+    settingsMasterKey: 'test-master-secret-for-aes-256-gcm!',
     ai: { apiKey: 'server-key', model: 'test-model', retries: 2, retryBaseMs: 1 },
     ...overrides
   })

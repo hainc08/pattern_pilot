@@ -47,12 +47,16 @@ function loadConfig(overrides = {}) {
       baseUrl: str('AI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, ''),
       apiKey: str('AI_API_KEY', ''),
       model: str('AI_MODEL', 'gemini-3.5-flash'),
+      fallbackBaseUrl: str('AI_FALLBACK_BASE_URL', '').replace(/\/+$/, ''),
+      fallbackApiKey: str('AI_FALLBACK_API_KEY', ''),
+      fallbackModel: str('AI_FALLBACK_MODEL', ''),
       timeoutMs: int('AI_TIMEOUT_MS', 90000),
       retries: int('AI_RETRIES', 2),
       retryBaseMs: int('AI_RETRY_BASE_MS', 1500),
       priceInputPerMillionUsd: num('AI_PRICE_INPUT_PER_M_USD', 0),
       priceOutputPerMillionUsd: num('AI_PRICE_OUTPUT_PER_M_USD', 0)
     },
+    settingsMasterKey: str('SETTINGS_MASTER_KEY', ''),
     rules: {
       trialDays: int('TRIAL_DAYS', 14),
       selfUnbindDays: int('SELF_UNBIND_DAYS', 30),

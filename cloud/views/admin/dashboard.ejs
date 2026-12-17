@@ -1,7 +1,7 @@
 <%- include('../partials/head') %>
 <div style="display:flex;justify-content:space-between;align-items:center"><h1>Tổng quan</h1><a class="btn" href="/admin/khach-hang/moi">+ Tạo tài khoản</a></div>
 <p class="muted">Số liệu tháng này tính từ ngày 1 (giờ Việt Nam).</p>
-<% if (!aiConfigured) { %><div class="alert error">Chưa cấu hình khóa AI (AI_API_KEY). App của khách sẽ không chat được.</div><% } %>
+<% if (!aiConfigured) { %><div class="alert error">Chưa cấu hình khóa AI. App của khách sẽ không chat được. <a href="/admin/cai-dat"><b>Mở Cài đặt AI</b></a></div><% } %>
 <div class="grid g4" style="margin-bottom:18px">
   <div class="stat"><div class="k">Khách trả phí đang dùng</div><div class="v"><%= Number(counts.paying || 0) %></div><div class="s">Tổng <%= Number(counts.total || 0) %> tài khoản</div></div>
   <div class="stat"><div class="k">Đang dùng thử</div><div class="v"><%= Number(counts.trial || 0) %></div><div class="s"><%= Number(counts.new_this_month || 0) %> đăng ký mới tháng này</div></div>
@@ -29,5 +29,5 @@
     </table>
   </div>
 </div>
-<p class="small muted">Model AI đang dùng: <span class="mono"><%= aiModel %></span></p>
+<p class="small muted">Model AI đang dùng: <span class="mono"><%= aiModel %></span><% if (aiFallbackModel) { %> · Dự phòng: <span class="mono"><%= aiFallbackModel %></span><% } %> · <a href="/admin/cai-dat">Cài đặt AI</a></p>
 <%- include('../partials/foot') %>

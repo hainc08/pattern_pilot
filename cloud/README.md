@@ -2,8 +2,8 @@
 
 Website thành viên, màn hình quản trị và API cho app PatternPilot. Chạy Node.js 20+ với MySQL/MariaDB, dự kiến đặt tại `https://patternpilot.manabihub.me` trên hosting Hostinger.
 
-- **Trang cho khách (không bắt buộc):** khách thường nhận tài khoản do quản trị tạo, nhưng các trang này vẫn dùng được: đăng ký (email + mật khẩu, xác minh email), đăng nhập, quên mật khẩu, trang Tài khoản (gói, hạn dùng, lượt AI còn lại, máy đang gắn, tự gỡ máy, gia hạn, đổi mật khẩu).
-- **Quản trị** (`/admin`): tạo tài khoản cho khách (dùng được ngay, mật khẩu tự tạo hoặc tự đặt), đặt mật khẩu mới, tổng quan, khách hàng (tìm, lọc, gia hạn, tặng lượt, gỡ máy, khóa, đăng xuất app, ghi chú), thanh toán, mức dùng AI và chi phí, gói dịch vụ.
+- **Trang cho khách:** đăng ký tài khoản (email + mật khẩu, xác minh email nhận dùng thử 14 ngày), đăng nhập, trang Tài khoản (gói, hạn dùng, lượt AI còn lại, máy đang gắn, tự gỡ máy, gia hạn, đổi mật khẩu). Không mở tính năng tự quên mật khẩu — quản trị đặt lại mật khẩu cho khách khi cần.
+- **Quản trị** (`/admin`): tạo tài khoản cho khách (dùng được ngay, mật khẩu tự tạo hoặc tự đặt), đặt mật khẩu mới, tổng quan, khách hàng (tìm, lọc, gia hạn, tặng lượt, gỡ máy, khóa, đăng xuất app, ghi chú), thanh toán, mức dùng AI và chi phí, gói dịch vụ, **cài đặt AI & API** (`/admin/cai-dat`: đổi Base URL, Model chính/dự phòng, nhập khóa API mã hóa AES-256-GCM, nút thử kết nối AI, thông tin chuyển khoản & hỗ trợ).
 - **API cho app** (`/api/v1`): đăng nhập gắn máy, làm mới phiên, đăng xuất, thông tin gói, chuyển tiếp AI.
 
 ## Quy tắc
@@ -23,7 +23,7 @@ Website thành viên, màn hình quản trị và API cho app PatternPilot. Ch�
 ## Deploy lên Hostinger
 
 1. **Cơ sở dữ liệu:** hPanel → Cơ sở dữ liệu → Quản lý → tạo database MySQL và user. Ghi lại tên database, user và mật khẩu.
-2. **Hộp thư gửi email:** hPanel → Email → tạo hộp thư, ví dụ `no-reply@manabihub.me`. Hộp thư này dùng để gửi email xác minh và đặt lại mật khẩu.
+2. **Hộp thư gửi email:** hPanel → Email → tạo hộp thư, ví dụ `no-reply@manabihub.me`. Hộp thư này dùng để gửi email xác minh đăng ký.
 3. **Tạo website Node.js:** hPanel → Websites → thêm website Node.js cho tên miền `patternpilot.manabihub.me`.
    - Nguồn: GitHub `hainc08/pattern_pilot`, nhánh `main`.
    - Thư mục gốc: `cloud`.
@@ -34,7 +34,8 @@ Website thành viên, màn hình quản trị và API cho app PatternPilot. Ch�
    - `APP_URL=https://patternpilot.manabihub.me`
    - `DB_HOST=127.0.0.1`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (từ bước 1)
    - `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (từ bước 2)
-   - `AI_API_KEY` (khóa Gemini của anh), `AI_MODEL`
+   - `AI_API_KEY` (khóa Gemini mặc định), `AI_MODEL`
+   - `SETTINGS_MASTER_KEY` (chuỗi ngẫu nhiên ≥ 16 ký tự để mã hóa khóa API khi lưu trên trang `/admin/cai-dat`)
    - `ADMIN_EMAILS=email-của-anh`
    - `BANK_INFO`, `SUPPORT_CONTACT` (hiện trong mục Gia hạn của khách). Trong `BANK_INFO` viết `\n` để xuống dòng.
 5. **Deploy.** Lần chạy đầu tự tạo các bảng.

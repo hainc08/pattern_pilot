@@ -4,6 +4,7 @@ const express = require('express')
 const cookieParser = require('cookie-parser')
 const { createAccounts, AppError } = require('./services/accounts')
 const { createDevices } = require('./services/devices')
+const { createSettings } = require('./services/settings')
 const { createAi } = require('./services/ai')
 const { createMailer } = require('./lib/mailer')
 const { createApiRouter } = require('./routes/api')
@@ -15,7 +16,8 @@ function createApp({ config, db, mailer, fetchImpl, sleep }) {
   mailer = mailer || createMailer(config.mail)
   const accounts = createAccounts({ db, config, mailer })
   const devices = createDevices({ db, config, accounts })
-  const ai = createAi({ db, config, accounts, fetchImpl, sleep })
+  const settings = createSettings({ db, config })
+  const ai = createAi({ db, config, accounts, settings, fetchImpl, sleep })
 
   const app = express()
   app.set('trust proxy', 1)
@@ -37,8 +39,8 @@ function createApp({ config, db, mailer, fetchImpl, sleep }) {
   const kit = createWebKit({ db, config, accounts })
   app.use(kit.middleware)
   app.use(kit.checkCsrf)
-  app.use('/admin', createAdminRouter({ config, accounts, devices, kit, db }))
-  app.use('/', createWebRouter({ config, accounts, devices, kit, db }))
+  app.use('/admin', createAdminRouter({ config, accounts, devices, settings, ai, kit, db }))
+  app.use('/', createWebRouter({ config, accounts, devices, settings, kit, db }))
 
   app.use((req, res) => res.status(404).render('message', { title: 'Không tìm thấy trang', text: 'Đường dẫn không tồn tại.' }))
   // eslint-disable-next-line no-unused-vars
@@ -48,7 +50,7 @@ function createApp({ config, db, mailer, fetchImpl, sleep }) {
     res.status(500).render('message', { title: 'Lỗi máy chủ', text: 'Đã có lỗi xảy ra. Vui lòng thử lại sau.' })
   })
 
-  return { app, accounts, devices, ai, mailer }
+  return { app, accounts, devices, settings, ai, mailer }
 }
 
 module.exports = { createApp }
