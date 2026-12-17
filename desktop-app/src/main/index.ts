@@ -185,7 +185,8 @@ function createWindow(): void {
     }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+    const allowed = /^https:\/\//.test(url) || (!app.isPackaged && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url))
+    if (allowed) void shell.openExternal(url)
     return { action: 'deny' }
   })
   win.on('closed', () => {

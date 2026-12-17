@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<h1>Mức dùng AI</h1>
+<% if (!priced) { %><div class="alert warn">Chưa đặt giá token (AI_PRICE_INPUT_PER_M_USD, AI_PRICE_OUTPUT_PER_M_USD) nên cột chi phí đang là 0.</div><% } %>
+<div class="grid g2">
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Khách dùng nhiều nhất tháng này</h2>
+    <% if (!top.length) { %><p class="muted" style="padding:0 10px 10px">Chưa có.</p><% } else { %>
+    <table>
+      <tr><th>Khách</th><th>Gói</th><th class="num">Lượt</th><th class="num">Token</th><th class="num">~USD</th></tr>
+      <% top.forEach(function (t) { %>
+        <tr><td><a href="/admin/khach-hang/<%= t.id %>"><%= t.email %></a><div class="small muted"><%= t.company %></div></td><td><%= t.plan_name %></td><td class="num"><%= t.turns %></td><td class="num"><%= (Number(t.pin) + Number(t.pout)).toLocaleString('vi-VN') %></td><td class="num"><%= t.costUsd.toFixed(2) %></td></tr>
+      <% }) %>
+    </table><% } %>
+  </div>
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Theo ngày (30 ngày)</h2>
+    <% if (!days.length) { %><p class="muted" style="padding:0 10px 10px">Chưa có.</p><% } else { %>
+    <table>
+      <tr><th>Ngày</th><th class="num">Lượt</th><th class="num">Lần gọi</th><th class="num">Lỗi</th><th class="num">~USD</th></tr>
+      <% days.forEach(function (d) { %>
+        <tr><td><%= u.fmtDate(d.day) %></td><td class="num"><%= d.turns %></td><td class="num"><%= d.calls %></td><td class="num"><%= d.failed %></td><td class="num"><%= d.costUsd.toFixed(2) %></td></tr>
+      <% }) %>
+    </table><% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

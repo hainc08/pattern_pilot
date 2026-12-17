@@ -1,0 +1,39 @@
+<%- include('../partials/head') %>
+<div style="display:flex;justify-content:space-between;align-items:center"><h1>Khách hàng</h1><a class="btn" href="/admin/khach-hang/moi">+ Tạo tài khoản</a></div>
+<form method="get" class="row" style="margin:12px 0 14px">
+  <input type="hidden" name="loc" value="<%= filter %>">
+  <input type="search" name="q" placeholder="Tìm theo email, tên, công ty, số điện thoại" value="<%= q %>">
+  <button class="btn shrink">Tìm</button>
+</form>
+<div class="tabs">
+  <% Object.keys(filters).forEach(function (k) { %>
+    <a class="<%= k === filter ? 'on' : '' %>" href="?loc=<%= k %>&q=<%= encodeURIComponent(q) %>"><%= filters[k].label %></a>
+  <% }) %>
+</div>
+<div class="card tablecard">
+  <% if (!rows.length) { %><p class="muted" style="padding:10px">Không có khách nào.</p><% } else { %>
+  <table>
+    <tr><th>Khách</th><th>Gói</th><th>Hạn sử dụng</th><th>Máy</th><th>Trạng thái</th><th>Đăng ký</th></tr>
+    <% rows.forEach(function (x) {
+      const expired = !x.paid_until || new Date(x.paid_until) <= new Date();
+    %>
+      <tr>
+        <td><a href="/admin/khach-hang/<%= x.id %>"><b><%= x.email %></b></a><div class="small muted"><%= [x.full_name, x.company, x.phone].filter(Boolean).join(' · ') %></div></td>
+        <td><%= x.plan_name %></td>
+        <td><%= u.fmtDate(x.paid_until) %></td>
+        <td class="small"><%= x.device_name || '—' %></td>
+        <td>
+          <% if (x.status === 'locked') { %><span class="badge bad">Bị khóa</span>
+          <% } else if (!x.email_verified_at) { %><span class="badge warn">Chưa xác minh</span>
+          <% } else if (expired) { %><span class="badge bad">Hết hạn</span>
+          <% } else if (x.is_trial) { %><span class="badge brand">Dùng thử</span>
+          <% } else { %><span class="badge ok">Đang dùng</span><% } %>
+          <% if (x.role === 'admin') { %><span class="badge">Quản trị</span><% } %>
+        </td>
+        <td class="small"><%= u.fmtDate(x.created_at) %></td>
+      </tr>
+    <% }) %>
+  </table><% } %>
+</div>
+<p class="small muted">Hiện tối đa 500 khách. Dùng ô tìm kiếm để lọc.</p>
+<%- include('../partials/foot') %>

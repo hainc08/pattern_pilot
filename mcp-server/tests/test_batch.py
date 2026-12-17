@@ -15,7 +15,7 @@ def test_valid_pds_script(catalog):
     assert b.lines == [
         "@UNIT CM",
         r"@OPEN /FILE=C:\patterns\shirt.pds",
-        r"@SAVE /FILE=C:\out\shirt2.pds /FORMAT=PDS /SEP=NO",
+        r"@SAVE /FILE=C:\out\shirt2.pds /FORMAT=PDS",  # /SEP is ShowOnlyIfValueIsTrue: left out when false
         "@EXIT",
     ]
     assert b.text.endswith("\r\n")
@@ -86,10 +86,10 @@ def test_variant_required_for_duplicates(catalog):
 def test_marker_preset_and_values(catalog):
     b = build_script(catalog, "Marker", [
         {"command": "@NEST /ALGORITHM = QUICK"},
-        {"command": "@SAVE", "args": {"/FILE": r"C:\out\m.mrk", "/FORMAT": "/MRK", "/OVERWRITE": True}},
+        {"command": "@SAVE", "args": {"/FILE": r"C:\out\m.mrk", "/FORMAT": "MRK", "/OVERWRITE": True}},
     ])
     assert b.valid, b.to_dict()
-    assert b.lines == ["@NEST /ALGORITHM = QUICK", r"@SAVE /FILE=C:\out\m.mrk /FORMAT=/MRK /OVERWRITE=YES"]
+    assert b.lines == ["@NEST /ALGORITHM = QUICK", r"@SAVE /FILE=C:\out\m.mrk /FORMAT=MRK /OVERWRITE=YES"]
 
 
 def test_bad_app(catalog):

@@ -55,7 +55,7 @@ This creates `mcp-server\.venv` and installs `mcp`, `pywinauto`, `psutil` and `p
 
 ## PatternPilot account (sign-in)
 
-The app opens on a sign-in screen. Accounts are created by the PatternPilot admin on the cloud server (`cloud/`, `https://patternpilot.manabihub.me`); customers do not register themselves.
+The app opens on a sign-in screen with a link to register on the cloud website (`cloud/`, `https://patternpilot.manabihub.me/dang-ky`, email verification + 14-day trial); admins can also create customer accounts and reset passwords directly in `/admin`. Self-service forgot-password is disabled.
 
 - The first sign-in ties the account to this PC (Windows `MachineGuid`; the server keeps only a hash). Each PC has one signed-in account at a time; signing in over another account asks first, then signs it out.
 - AI requests go to the server's OpenAI-compatible proxy (`/api/v1/chat/completions`) with the access token, `X-Machine-Id` and one `X-Turn-Id` per user message. The server holds the AI key and picks the model, so the AI settings are hidden.

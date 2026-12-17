@@ -1,10 +1,14 @@
-"""A small hand-written DXF-AAMA file (two jeans pieces) for tests. Units: cm."""
+"""A small hand-written DXF-AAMA file (two jeans pieces) for tests.
+
+"Units: METRIC" AAMA files are drawn in millimetres (as Optitex 25 exports them), so the
+sizes below are given in cm and written x10."""
+MM = 10
 
 
 def _poly(layer, pts, closed=True):
     out = ["0", "POLYLINE", "8", layer, "66", "1", "70", "1" if closed else "0"]
     for x, y in pts:
-        out += ["0", "VERTEX", "8", layer, "10", f"{x}", "20", f"{y}", "30", "0.0"]
+        out += ["0", "VERTEX", "8", layer, "10", f"{x * MM}", "20", f"{y * MM}", "30", "0.0"]
     return out + ["0", "SEQEND", "8", layer]
 
 

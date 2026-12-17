@@ -63,8 +63,9 @@ def unique_path(folder: Path, stem: str, ext: str) -> Path:
 
 def read_info_script(catalog: SchemaCatalog, src: Path, dxf_out: Path) -> BuiltScript:
     return build_script(catalog, "PDS", [
+        {"command": "@UNIT", "args": {"_": DXF_UNIT}},
         {"command": "@OPEN", "args": {"/FILE": str(src)}},
-        {"command": "@EXPORT", "args": {"/FILE": str(dxf_out), "/EXPORT": "AAMA", "/UNIT": DXF_UNIT}},
+        {"command": "@EXPORT", "args": {"/FILE": str(dxf_out), "/FORMAT": "AAMA"}},
     ], append_exit=True)
 
 
@@ -123,10 +124,11 @@ def plan_variant(cfg: OptitexConfig, catalog: SchemaCatalog, req: VariantRequest
 
     export_script = None
     if req.motif_shape:
-        steps = [{"command": "@OPEN", "args": {"/FILE": str(src)}}]
+        steps = [{"command": "@UNIT", "args": {"_": DXF_UNIT}},
+                 {"command": "@OPEN", "args": {"/FILE": str(src)}}]
         if req.size:
             steps.append({"command": "@SETBASESIZE", "args": {"/SIZE": req.size}})
-        steps.append({"command": "@EXPORT", "args": {"/FILE": str(source_dxf), "/EXPORT": "AAMA", "/UNIT": DXF_UNIT}})
+        steps.append({"command": "@EXPORT", "args": {"/FILE": str(source_dxf), "/FORMAT": "AAMA"}})
         export_script = build_script(catalog, "PDS", steps, append_exit=True)
 
     steps = [{"command": "@OPEN", "args": {"/FILE": str(src)}}]
@@ -178,8 +180,9 @@ def add_motif(doc: aama.AamaDoc, piece_name: str, shape: str, width: float, heig
               offset: tuple[float, float] = (0.0, 0.0), scale: float = 1.0) -> dict:
     """Return the single-piece DXF text with the motif drawn as internal lines, plus a preview."""
     piece = doc.piece(piece_name)
+    cm = aama.cm_per_unit(doc.units)  # sizes are given in cm; the file may be in mm or inches
     cx, cy = aama.center_of(piece)
-    lines = motif.make(shape, width, height, (cx + offset[0], cy + offset[1]))
+    lines = motif.make(shape, width / cm, height / cm, (cx + offset[0] / cm, cy + offset[1] / cm))
     warnings = []
     outline = piece.boundary
     if scale != 1.0 and outline:
@@ -191,7 +194,7 @@ def add_motif(doc: aama.AamaDoc, piece_name: str, shape: str, width: float, heig
     preview = aama.svg_preview([outline] if outline else [], lines)
     size = piece.size()
     return {"dxf": text, "preview_svg": preview, "piece": piece.name, "warnings": warnings,
-            "piece_size": [round(size[0] * scale, 2), round(size[1] * scale, 2)] if size else None}
+            "piece_size": [round(size[0] * scale * cm, 2), round(size[1] * scale * cm, 2)] if size else None}
 
 
 def motif_preview(shape: str, width: float, height: float) -> str:

@@ -1,0 +1,25 @@
+<%- include('partials/head') %>
+<div class="narrow card">
+  <h1>Đăng ký</h1>
+  <p class="muted">Xác minh email xong là được dùng thử <%= trialDays %> ngày.</p>
+  <% if (error) { %><div class="alert error"><%= error %></div><% } %>
+  <form method="post" action="/dang-ky">
+    <%- include('partials/csrf') %>
+    <label for="email">Email</label>
+    <input id="email" type="email" name="email" required autocomplete="email" value="<%= form.email || '' %>">
+    <label for="full_name">Họ tên</label>
+    <input id="full_name" type="text" name="full_name" autocomplete="name" value="<%= form.full_name || '' %>">
+    <label for="company">Công ty / xưởng</label>
+    <input id="company" type="text" name="company" autocomplete="organization" value="<%= form.company || '' %>">
+    <label for="phone">Số điện thoại</label>
+    <input id="phone" type="text" name="phone" autocomplete="tel" value="<%= form.phone || '' %>">
+    <label for="password">Mật khẩu (ít nhất 8 ký tự)</label>
+    <input id="password" type="password" name="password" required minlength="8" autocomplete="new-password">
+    <label for="password2">Nhập lại mật khẩu</label>
+    <input id="password2" type="password" name="password2" required minlength="8" autocomplete="new-password">
+    <label class="check"><input type="checkbox" name="agree" value="1"> <span>Tôi đồng ý với <a href="/dieu-khoan" target="_blank">điều khoản sử dụng</a>.</span></label>
+    <button class="btn block">Tạo tài khoản</button>
+  </form>
+  <p class="small muted" style="margin-top:14px">Đã có tài khoản? <a href="/dang-nhap">Đăng nhập</a></p>
+</div>
+<%- include('partials/foot') %>

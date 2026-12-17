@@ -1,0 +1,23 @@
+<%- include('../partials/head') %>
+<h1>Thanh toán</h1>
+<div class="grid g2">
+  <div class="card tablecard">
+    <h2 style="padding:12px 0 0 10px">Theo tháng</h2>
+    <% if (!months.length) { %><p class="muted" style="padding:0 10px 10px">Chưa có.</p><% } else { %>
+    <table>
+      <tr><th>Tháng</th><th class="num">Số lần</th><th class="num">Doanh thu</th></tr>
+      <% months.forEach(function (m) { %><tr><td><%= m.m %></td><td class="num"><%= m.n %></td><td class="num"><%= u.fmtVnd(m.total) %></td></tr><% }) %>
+    </table><% } %>
+  </div>
+  <div class="card"><h2>Ghi chú</h2><p class="muted">Mỗi lần gia hạn trong trang khách hàng tạo một dòng ở đây. Thanh toán QR tự động (PayOS) sẽ được thêm sau và hiện với nguồn "PayOS".</p></div>
+</div>
+<div class="card tablecard">
+  <% if (!rows.length) { %><p class="muted" style="padding:10px">Chưa có thanh toán.</p><% } else { %>
+  <table>
+    <tr><th>Ngày</th><th>Khách</th><th>Gói</th><th>Thời gian</th><th class="num">Số tiền</th><th>Hạn mới</th><th>Ghi chú</th><th>Nguồn</th></tr>
+    <% rows.forEach(function (p) { %>
+      <tr><td><%= u.fmtDateTime(p.created_at) %></td><td><a href="/admin/khach-hang/<%= p.user_id %>"><%= p.email %></a><div class="small muted"><%= p.company %></div></td><td><%= p.plan_name %></td><td><%= p.months ? p.months + ' tháng' : '' %><%= p.months && p.days ? ' + ' : '' %><%= p.days ? p.days + ' ngày' : '' %></td><td class="num"><%= u.fmtVnd(p.amount_vnd) %></td><td><%= u.fmtDate(p.paid_until_after) %></td><td><%= p.note %></td><td class="small"><%= p.method === 'payos' ? 'PayOS' : (p.by_email || 'Thủ công') %></td></tr>
+    <% }) %>
+  </table><% } %>
+</div>
+<%- include('../partials/foot') %>

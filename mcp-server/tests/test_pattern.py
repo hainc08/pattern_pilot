@@ -16,7 +16,7 @@ def test_parse_pieces():
     doc = aama.parse(aama_text())
     assert [p.name for p in doc.pieces] == ["BACK POCKET", "FRONT"]
     assert doc.units == "METRIC"
-    assert doc.piece("back pocket").size() == (14, 15)
+    assert doc.piece("back pocket").size() == (140, 150)  # drawn in mm
     assert doc.piece("pocket").name == "BACK POCKET"
     info = aama.summarize(doc)
     front = info["pieces"][1]
@@ -46,15 +46,15 @@ def test_flower_on_pocket_round_trips():
     new = aama.parse(out["dxf"])
     assert [p.name for p in new.pieces] == ["BACK POCKET"]
     piece = new.pieces[0]
-    assert piece.size() == (14, 15)  # boundary unchanged
+    assert piece.size() == (140, 150)  # boundary unchanged (mm)
     internals = [g for g in aama._group_polylines(piece.entities)
                  if aama._value(g[0], 8) == aama.INTERNAL_LAYER]
     assert len(internals) == 2  # petals outline + centre circle
     pts = [p for g in internals for p in aama.group_points(g)]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    assert max(xs) - min(xs) == pytest.approx(10, abs=1e-3)
-    assert (max(xs) + min(xs)) / 2 == pytest.approx(107, abs=1e-3)
-    assert (max(ys) + min(ys)) / 2 == pytest.approx(107.5, abs=1e-3)
+    assert max(xs) - min(xs) == pytest.approx(100, abs=1e-3)  # 10 cm in a mm file
+    assert (max(xs) + min(xs)) / 2 == pytest.approx(1070, abs=1e-3)
+    assert (max(ys) + min(ys)) / 2 == pytest.approx(1075, abs=1e-3)
     assert out["preview_svg"].startswith("<svg")
 
 
@@ -67,7 +67,7 @@ def test_scaled_piece():
     out = pattern.add_motif(aama.parse(aama_text()), "BACK POCKET", "star", 5, 5, scale=1.05)
     piece = aama.parse(out["dxf"]).pieces[0]
     w, h = piece.size()
-    assert w == pytest.approx(14 * 1.05) and h == pytest.approx(15 * 1.05)
+    assert w == pytest.approx(140 * 1.05) and h == pytest.approx(150 * 1.05)
     assert out["piece_size"] == [14.7, 15.75]
 
 
@@ -132,7 +132,7 @@ def test_tool_read_info_dry_run(tmp_path):
     src = tmp_path / "quan_bo.pds"
     src.write_bytes(b"test")
     out = _call("read_pattern_info", {"file": str(src)})
-    assert out["ok"] and "@EXPORT" in out["script_text"] and "/EXPORT=AAMA" in out["script_text"]
+    assert out["ok"] and "@EXPORT" in out["script_text"] and "/FORMAT=AAMA" in out["script_text"]
 
 
 def test_tool_add_motif_to_dxf(tmp_path):
@@ -157,7 +157,8 @@ def test_compare_detects_changes(tmp_path):
     doc_a = aama.parse(base)
     lines = ["0", "SECTION", "2", "BLOCKS"] + fx._block("BACK POCKET", fx.POCKET) + \
         fx._block("FRONT", [(0, 0), (30, 0), (30, 102), (0, 102)]) + fx._block("YOKE", [(0, 0), (20, 0), (20, 6), (0, 6)]) + \
-        ["0", "ENDSEC", "0", "EOF"]
+        ["0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", "0", "TEXT", "8", "1", "1", "UNITS: METRIC",
+         "0", "ENDSEC", "0", "EOF"]
     doc_b = aama.parse("\r\n".join(lines) + "\r\n")
     out = aama.compare(doc_a, doc_b)
     by = {r["piece"]: r for r in out["pieces"]}
@@ -180,3 +181,14 @@ def test_tool_compare_pds_dry_run(tmp_path):
     b.write_bytes(b"y")
     out = _call("compare_patterns", {"base_file": str(a), "new_file": str(b)})
     assert out["ok"] and out["dry_run"] and out["script_text"].count("@EXPORT") == 2
+
+
+def test_metric_aama_is_millimetres():
+    """Optitex 25 AAMA exports say 'Units: METRIC' and are drawn in mm (checked on a real export of
+    style 7736: the front leg is 975.24 long = 97.5 cm). Sizes are reported in cm."""
+    assert aama.cm_per_unit("METRIC") == 0.1 and aama.cm_per_unit("ENGLISH") == 2.54
+    assert aama.cm_per_unit(None) == 1.0
+    info = aama.summarize(aama.parse(aama_text()))
+    assert info["size_unit"] == "cm"
+    pocket = info["pieces"][0]
+    assert (pocket["width"], pocket["height"]) == (14, 15)

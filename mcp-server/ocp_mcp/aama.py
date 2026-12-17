@@ -1,6 +1,6 @@
 """Read and edit DXF-AAMA pattern files (the open apparel-pattern DXF format).
 
-Optitex exports a PDS file to AAMA with `@EXPORT /EXPORT=AAMA` and imports one
+Optitex exports a PDS file to AAMA with `@EXPORT /FORMAT=AAMA` and imports one
 with `@IMPORT /FORMAT=AAMA`. This module only works on those plain-text DXF
 files; it never reads or writes Optitex's own PDS format.
 
@@ -217,8 +217,23 @@ def _area(poly: list[Point]) -> float:
     return abs(sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))) / 2
 
 
-def piece_info(p: Piece) -> dict:
+def cm_per_unit(units: str | None) -> float:
+    """Centimetres in one drawing unit. AAMA/ASTM 'Units: METRIC' files are in millimetres
+    (checked on a real Optitex 25 AAMA export: a 97.5 cm front leg is drawn 975 long);
+    'ENGLISH' files are in inches. Unknown units are taken as cm."""
+    u = (units or "").upper()
+    if u == "METRIC":
+        return 0.1
+    if u == "ENGLISH":
+        return 2.54
+    return 1.0
+
+
+def piece_info(p: Piece, cm: float = 1.0) -> dict:
+    """Piece facts in centimetres; cm = cm_per_unit(doc.units)."""
     size = p.size()
+    if size:
+        size = (size[0] * cm, size[1] * cm)
     layers: dict[str, int] = {}
     for g in _group_polylines(p.entities):
         layer = _value(g[0], 8)
@@ -228,16 +243,17 @@ def piece_info(p: Piece) -> dict:
         "name": p.name,
         "width": round(size[0], 2) if size else None,
         "height": round(size[1], 2) if size else None,
-        "perimeter": round(_perimeter(p.boundary), 2),
-        "area": round(_area(p.boundary), 2),
+        "perimeter": round(_perimeter(p.boundary) * cm, 2),
+        "area": round(_area(p.boundary) * cm * cm, 2),
         "internal_lines": layers.get(INTERNAL_LAYER, 0),
         "has_grain_line": layers.get("7", 0) > 0,
     }
 
 
 def summarize(doc: AamaDoc) -> dict:
-    pieces = [piece_info(p) for p in doc.pieces]
-    return {"units": doc.units, "piece_count": len(pieces), "pieces": pieces}
+    cm = cm_per_unit(doc.units)
+    pieces = [piece_info(p, cm) for p in doc.pieces]
+    return {"units": doc.units, "size_unit": "cm", "piece_count": len(pieces), "pieces": pieces}
 
 
 def compare(a: AamaDoc, b: AamaDoc, tolerance: float = 0.1) -> dict:

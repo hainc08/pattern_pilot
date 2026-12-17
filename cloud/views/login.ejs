@@ -1,0 +1,16 @@
+<%- include('partials/head') %>
+<div class="narrow card">
+  <h1>Đăng nhập</h1>
+  <% if (error) { %><div class="alert error"><%= error %></div><% } %>
+  <form method="post" action="/dang-nhap">
+    <%- include('partials/csrf') %>
+    <input type="hidden" name="next" value="<%= next %>">
+    <label for="email">Email</label>
+    <input id="email" type="email" name="email" required autocomplete="email" value="<%= email %>">
+    <label for="password">Mật khẩu</label>
+    <input id="password" type="password" name="password" required autocomplete="current-password">
+    <button class="btn block">Đăng nhập</button>
+  </form>
+  <p class="small muted" style="margin-top:14px">Chưa có tài khoản? <a href="/dang-ky">Đăng ký</a></p>
+</div>
+<%- include('partials/foot') %>

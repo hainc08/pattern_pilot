@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %> · <%= appName %></title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><span class="logo-mark"></span><%= appName %><% if (locals.admin) { %> <span class="badge brand">Quản trị</span><% } %></a>
+    <nav>
+      <% if (locals.admin) { %>
+        <a href="/admin" class="<%= path === '/admin' || path === '/admin/' ? 'on' : '' %>">Tổng quan</a>
+        <a href="/admin/khach-hang" class="<%= path.startsWith('/admin/khach-hang') ? 'on' : '' %>">Khách hàng</a>
+        <a href="/admin/thanh-toan" class="<%= path.startsWith('/admin/thanh-toan') ? 'on' : '' %>">Thanh toán</a>
+        <a href="/admin/su-dung" class="<%= path.startsWith('/admin/su-dung') ? 'on' : '' %>">Mức dùng AI</a>
+        <a href="/admin/goi" class="<%= path.startsWith('/admin/goi') ? 'on' : '' %>">Gói</a>
+        <a href="/admin/cai-dat" class="<%= path.startsWith('/admin/cai-dat') ? 'on' : '' %>">Cài đặt</a>
+      <% } %>
+    </nav>
+    <div class="right">
+      <% if (me) { %>
+        <% if (me.role === 'admin' && !locals.admin) { %><a href="/admin" style="color:#c7d2e6">Quản trị</a><% } %>
+        <% if (locals.admin) { %><a href="/tai-khoan" style="color:#c7d2e6">Trang khách</a><% } %>
+        <a href="/tai-khoan" style="color:#fff"><%= me.email %></a>
+        <form method="post" action="/dang-xuat"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="linkbtn">Đăng xuất</button></form>
+      <% } else { %>
+        <a href="/dang-nhap" style="color:#fff">Đăng nhập</a>
+        <a class="btn sm" href="/dang-ky">Đăng ký</a>
+      <% } %>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>

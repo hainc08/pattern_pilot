@@ -73,7 +73,14 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   }
   if (!res.ok) {
     const err = Array.isArray(data) ? data[0]?.error : data?.error
-    const msg = err?.message || data?.message || text.slice(0, 500)
+    // A proxy in front of the server (nginx) answers 502/503/504 with an HTML page: show a
+    // plain message instead of the page's markup.
+    const html = typeof data?.raw === 'string' && /^\s*</.test(data.raw)
+    const gateway =
+      res.status === 504
+        ? 'Máy chủ AI trả lời quá lâu nên bị ngắt (504 Gateway Timeout). Thử lại, hoặc chia yêu cầu nhỏ hơn.'
+        : `Máy chủ AI tạm thời không trả lời (${res.status}). Thử lại sau ít phút.`
+    const msg = err?.message || data?.message || (html ? gateway : text.slice(0, 500))
     throw new LlmHttpError(res.status, String(err?.code || err?.status || ''), msg)
   }
   return data

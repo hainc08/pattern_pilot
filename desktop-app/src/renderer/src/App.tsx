@@ -242,6 +242,7 @@ export default function App() {
         <LoginScreen
           t={t}
           devMode={account.devMode}
+          cloudUrl={account.cloudUrl}
           lang={lang}
           onLang={toggleLang}
         />
@@ -596,11 +597,13 @@ function EmptyChat({ t }: { t: Dict }) {
 function LoginScreen({
   t,
   devMode,
+  cloudUrl,
   lang,
   onLang,
 }: {
   t: Dict;
   devMode: boolean;
+  cloudUrl: string;
   lang: Lang;
   onLang: () => void;
 }) {
@@ -609,6 +612,10 @@ function LoginScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [otherAccount, setOtherAccount] = useState<string | null>(null);
+  const registerUrl = `${cloudUrl.replace(/\/api\/v1\/?$/, "")}/dang-ky`;
+  const canOpenRegister =
+    /^https:\/\//.test(registerUrl) ||
+    (devMode && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(registerUrl));
 
   const submit = async (force = false) => {
     if (!email.trim() || !password || busy) return;
@@ -693,7 +700,18 @@ function LoginScreen({
             {busy ? t.loginBusy : t.loginButton}
           </button>
         )}
-        <p className="caption muted">{t.loginNoAccount}</p>
+        {canOpenRegister ? (
+          <button
+            type="button"
+            className="subtle wide"
+            onClick={() => window.open(registerUrl, "_blank")}
+          >
+            <Icon name="open" />
+            {t.loginRegister}
+          </button>
+        ) : (
+          <p className="caption muted">{t.loginNoAccount}</p>
+        )}
         {devMode && (
           <button
             type="button"
